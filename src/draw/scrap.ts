@@ -1,142 +1,189 @@
+import { getArt, scrapSrc, type ScrapSprite } from "../art";
 import type { GearLook, Pose } from "../types";
-import { ellipse, poly, roundRect, shadeBand } from "./primitives";
 
-export function drawScrap(
+export function scrapSpriteForPose(pose: Pose): ScrapSprite {
+  if (pose === "punchL" || pose === "body") return "scrap_jab_l";
+  if (pose === "punchR") return "scrap_jab_r";
+  if (pose === "super") return "scrap_uppercut";
+  return "scrap_guard";
+}
+
+export function drawScrapSprite(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  feetY: number,
+  height: number,
+  pose: Pose,
+  poseT: number,
+  t: number,
+  gear: GearLook,
+): void {
+  const img = getArt(scrapSrc(scrapSpriteForPose(pose)));
+  if (!img) return;
+
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const baseH = height;
+  const baseW = baseH * aspect;
+  const idle = pose === "idle" || pose === "guard";
+  const bounce = idle ? Math.sin(t * 7) * 5 : 0;
+
+  let dx = x;
+  let dy = feetY + bounce;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+
+  if (pose === "dodgeL") {
+    const snap = Math.min(1, poseT * 14);
+    dx -= 28 + snap * 26;
+    rot = -0.12;
+  } else if (pose === "dodgeR") {
+    const snap = Math.min(1, poseT * 14);
+    dx += 24 + snap * 22;
+    rot = 0.1;
+  } else if (pose === "duck") {
+    const drop = Math.min(1, poseT * 12);
+    dy += 28 + drop * 36;
+    sy = 0.9;
+    sx = 1.04;
+  } else if (pose === "block" || pose === "blockLow") {
+    sx = 0.94;
+    sy = 0.96;
+    dy += pose === "blockLow" ? 18 : 6;
+  } else if (pose === "hit") {
+    dx -= 18;
+    dy += 10;
+    rot = -0.1;
+  } else if (pose === "knockdown" || pose === "dazed") {
+    rot = pose === "knockdown" ? -0.55 : Math.sin(t * 12) * 0.08;
+    dy += pose === "knockdown" ? 24 : 8;
+  } else if (pose === "punchL" || pose === "punchR" || pose === "body") {
+    const jab = Math.min(1, poseT * 16);
+    dx += 10 + jab * 16;
+    dy -= jab * 6;
+    sx = 1.04;
+    sy = 1.03;
+  } else if (pose === "super") {
+    const blast = Math.min(1, poseT * 12);
+    dx += 8;
+    dy -= 8 + blast * 10;
+    sx = 1.08;
+    sy = 1.08;
+  } else if (pose === "victory") {
+    dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
+  }
+
+  drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");
+
+  if (pose === "dodgeL" || pose === "dodgeR") drawSpeedLines(ctx, dx, dy - baseH * 0.5, pose === "dodgeL" ? -1 : 1);
+  if (pose === "super") drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
+
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.rotate(rot);
+  ctx.scale(sx, sy);
+  if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
+  ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
+  ctx.filter = "none";
+  ctx.restore();
+
+  if (pose === "block" || pose === "blockLow") drawShieldGlint(ctx, dx + baseW * 0.12, dy - baseH * 0.62, t);
+  drawGearEmblem(ctx, dx - baseW * 0.18, dy - baseH * 0.22, gear);
+}
+
+function drawGearAura(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  scale: number,
-  pose: Pose,
-  t: number,
+  r: number,
   gear: GearLook,
-  alpha = 0.82,
+  t: number,
+  superPose: boolean,
 ): void {
+  const pulse = 0.22 + Math.sin(t * 4) * 0.06;
+  const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.15);
+  g.addColorStop(0, hexAlpha(superPose ? "#ffb347" : gear.gloves, pulse + (superPose ? 0.2 : 0)));
+  g.addColorStop(0.55, hexAlpha(gear.tank, 0.12));
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 1.15, r * 1.35, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawGearEmblem(ctx: CanvasRenderingContext2D, x: number, y: number, gear: GearLook): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.globalAlpha = alpha;
-
-  const bounce = pose === "idle" || pose === "guard" ? Math.sin(t * 7) * 4 : 0;
-  ctx.translate(0, bounce);
-  if (pose === "dodgeL") ctx.translate(-46, 8);
-  if (pose === "dodgeR") ctx.translate(42, 6);
-  if (pose === "duck") {
-    ctx.translate(0, 36);
-    ctx.scale(1.08, 0.78);
-  }
-  if (pose === "knockdown" || pose === "dazed") {
-    ctx.rotate(-0.95);
-    ctx.translate(-20, 30);
-  }
-  if (pose === "hit") ctx.translate(-16, 10);
-  if (pose === "victory") ctx.translate(0, -12);
-
-  const punchL = pose === "punchL" || pose === "body";
-  const punchR = pose === "punchR" || pose === "super";
-  const blocking = pose === "block" || pose === "blockLow";
-  const low = pose === "blockLow" || pose === "body";
-
-  // far leg / near leg, cropped by the camera
-  ellipse(ctx, -28, 118, 18, 42, "#d49262", 6);
-  ellipse(ctx, 26, 124, 20, 46, "#e0a070", 6);
-  shadeBand(ctx, 34, 124, 14, 36, "#c88850");
-  roundRect(ctx, -48, 148, 40, 28, 8, gear.boots, 5);
-  roundRect(ctx, 8, 156, 44, 30, 8, gear.boots, 5);
-  ctx.fillStyle = "#f4f4f4";
-  ctx.fillRect(-42, 156, 28, 5);
-  ctx.fillRect(14, 164, 32, 5);
-
-  // trunks
-  roundRect(ctx, -46, 62, 92, 58, 16, gear.trunks, 6);
-  shadeBand(ctx, 18, 96, 28, 22, "#0b0b10");
-  ctx.fillStyle = "#f4f4f4";
-  ctx.fillRect(-40, 78, 80, 6);
-
-  // tank and muscular back
-  poly(ctx, [-52, 8, -58, 70, 58, 70, 52, 8, 36, -8, -36, -8], gear.tank, 6);
-  shadeBand(ctx, 22, 36, 30, 34, gear.tankShade);
-  ellipse(ctx, -34, 28, 16, 22, gear.tank, 4);
-  ellipse(ctx, 36, 30, 16, 22, gear.tankShade, 4);
-  poly(ctx, [0, 10, 16, 34, 0, 58, -16, 34], "#f7f7f7", 4);
+  ctx.rotate(-0.2);
+  ctx.shadowColor = gear.bandana;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = gear.gloves;
   ctx.strokeStyle = "#0b0b10";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-10, 34);
-  ctx.lineTo(10, 34);
+  ctx.moveTo(0, -14);
+  ctx.lineTo(13, 0);
+  ctx.lineTo(0, 14);
+  ctx.lineTo(-13, 0);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = gear.bandana;
+  ctx.fillRect(-6, -4, 12, 8);
+  ctx.strokeRect(-6, -4, 12, 8);
+  ctx.restore();
+}
 
-  // arms from behind, guard high
-  const guardY = blocking ? (low ? 28 : -8) : 8;
-  const lShoulder = punchL ? -8 : -58;
-  const rShoulder = punchR ? 18 : 62;
-  ellipse(ctx, lShoulder, guardY + 28, 16, 36, "#e0a070", 5, punchL ? 0.9 : 0.35);
-  ellipse(ctx, rShoulder, (pose === "super" ? -36 : guardY) + 24, 17, 38, "#e0a070", 5, punchR ? -1.05 : -0.3);
-  shadeBand(ctx, rShoulder + 4, guardY + 24, 12, 28, "#c88850");
-
-  const lgx = punchL ? 28 : blocking ? -22 : -62;
-  const lgy = punchL ? (low ? 36 : -28) : blocking ? guardY - 18 : -8;
-  const rgx = punchR ? 70 : blocking ? 24 : 66;
-  const rgy = pose === "super" ? -92 : punchR ? (low ? 28 : -36) : blocking ? guardY - 20 : -12;
-  drawGlove(ctx, lgx, lgy, gear, -0.4);
-  drawGlove(ctx, rgx, rgy, gear, 0.35);
-
-  // head from behind, turned slightly toward the rival
-  ellipse(ctx, 6, -42, 34, 38, "#e0a070", 6);
-  shadeBand(ctx, 18, -40, 20, 28, "#c88850");
-  ellipse(ctx, 28, -36, 8, 12, "#e0a070", 4);
-  poly(
-    ctx,
-    [-28, -52, -22, -92, -8, -70, 4, -104, 18, -74, 32, -98, 40, -58, 28, -48, -16, -46],
-    "#3a2418",
-    6,
-  );
-  poly(ctx, [-8, -78, 2, -100, 10, -76], "#5a3a24", 3);
-  roundRect(ctx, -28, -58, 68, 16, 5, gear.bandana, 5);
-  const tail = Math.sin(t * 5) * 5;
-  poly(ctx, [-30, -50, -62, -28 + tail, -50, -16 + tail, -26, -40], gear.bandana, 5);
-  poly(ctx, [-28, -44, -70, 2 + tail, -54, 12 + tail, -24, -34], gear.bandana, 5);
-
-  if (pose === "super") {
-    ctx.globalAlpha = 0.95;
-    ctx.fillStyle = "#ff8a1f";
+function drawSpeedLines(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dir: number,
+): void {
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.7)";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 5; i++) {
+    const yy = y - 28 + i * 14;
     ctx.beginPath();
-    ctx.arc(86, -108, 26 + Math.sin(t * 22) * 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#0b0b10";
-    ctx.lineWidth = 5;
+    ctx.moveTo(x - dir * 20, yy);
+    ctx.lineTo(x - dir * 70, yy + 4);
     ctx.stroke();
-    ctx.fillStyle = "#ffe14a";
-    ctx.beginPath();
-    ctx.arc(86, -108, 12, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (pose === "victory") {
-    ellipse(ctx, -48, -78, 24, 20, gear.gloves, 5);
-    ellipse(ctx, 52, -82, 24, 20, gear.gloves, 5);
-  }
-  if (pose === "dazed" || pose === "stun") {
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#ffe14a";
-    ctx.font = "900 28px Bangers, Impact, sans-serif";
-    ctx.fillText("★", -18, -96);
-    ctx.fillText("★", 16, -108);
   }
   ctx.restore();
 }
 
-function drawGlove(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  gear: GearLook,
-  rot: number,
-): void {
+function drawShieldGlint(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ellipse(ctx, 0, 16, 11, 8, gear.wraps, 3);
-  roundRect(ctx, -20, -18, 40, 34, 14, gear.gloves, 5);
-  shadeBand(ctx, 8, -2, 14, 14, gear.gloveShade);
-  ellipse(ctx, -16, 2, 9, 8, gear.gloves, 4);
+  ctx.strokeStyle = `rgba(180, 230, 255, ${0.55 + Math.sin(t * 10) * 0.25})`;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(x, y, 28, -0.8, 0.9);
+  ctx.stroke();
   ctx.restore();
+}
+
+function drawSuperBurst(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  ctx.save();
+  const r = 34 + Math.sin(t * 22) * 6;
+  const g = ctx.createRadialGradient(x, y, 6, x, y, r * 1.6);
+  g.addColorStop(0, "rgba(255, 244, 180, 0.95)");
+  g.addColorStop(0.4, "rgba(255, 138, 31, 0.7)");
+  g.addColorStop(1, "rgba(255, 80, 20, 0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function hexAlpha(hex: string, alpha: number): string {
+  const raw = hex.replace("#", "");
+  const n = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  const r = Number.parseInt(n.slice(0, 2), 16);
+  const g = Number.parseInt(n.slice(2, 4), 16);
+  const b = Number.parseInt(n.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

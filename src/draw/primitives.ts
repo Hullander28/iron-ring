@@ -10,61 +10,6 @@ export function inkFill(ctx: CanvasRenderingContext2D, fill: string, width = 5):
   ctx.stroke();
 }
 
-export function ellipse(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  fill: string,
-  width = 5,
-  rot = 0,
-): void {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
-  inkFill(ctx, fill, width);
-}
-
-export function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-  fill: string,
-  width = 5,
-): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  inkFill(ctx, fill, width);
-}
-
-export function poly(ctx: CanvasRenderingContext2D, pts: number[], fill: string, width = 5): void {
-  ctx.beginPath();
-  ctx.moveTo(pts[0]!, pts[1]!);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
-  ctx.closePath();
-  inkFill(ctx, fill, width);
-}
-
-export function shadeBand(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  shade: string,
-): void {
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = shade;
-  ctx.fillRect(x, y - ry, rx, ry * 2);
-  ctx.restore();
-}
-
 export function starBurst(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -107,12 +52,4 @@ export function comicText(
   ctx.fillStyle = fill;
   ctx.fillText(text, 0, 0);
   ctx.restore();
-}
-
-export function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
-export function clamp(n: number, a: number, b: number): number {
-  return Math.max(a, Math.min(b, n));
 }
