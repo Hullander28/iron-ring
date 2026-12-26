@@ -1,4 +1,5 @@
 import { fighterSrc, getArt } from "../art";
+import { isHeavySwing, rivalSwingProgress, swingPathFor, type RivalOutcome } from "../game/anim";
 import type { AttackDef, Pose, Rival } from "../types";
 import { starBurst } from "./primitives";
 
@@ -14,6 +15,7 @@ export function drawRivalSprite(
   tellFlash: number,
   sideShift: number,
   attack: AttackDef | null,
+  outcome: RivalOutcome | null = null,
 ): void {
   const img = getArt(fighterSrc(rival.id));
   if (!img) return;
@@ -36,17 +38,25 @@ export function drawRivalSprite(
 
   if (pose === "tell") {
     const pull = Math.min(1, poseT * 6);
-    dx -= 10 + pull * 16;
-    dy += 6;
-    rot = -0.1 - pull * 0.08;
-    sx = 0.96;
-    sy = 1.04;
+    const side = attack?.side === "right" ? 1 : attack?.side === "left" ? -1 : 0;
+    const low = attack?.height === "low";
+    dx += side * (12 + pull * 20) - 4;
+    dy += (low ? 16 : 8) + pull * (low ? 14 : 6);
+    rot = side * (0.16 + pull * 0.22) - 0.05;
+    sx = 0.9 - pull * 0.06;
+    sy = 1.08 + pull * 0.06;
   } else if (pose === "attack") {
-    const lunge = Math.min(1, poseT * 10);
-    dx -= 8 + lunge * 18;
-    dy -= 10 + lunge * 16;
-    sx = 1.08 + lunge * 0.16;
-    sy = 1.1 + lunge * 0.18;
+    const prog = rivalSwingProgress(poseT);
+    const heavy = isHeavySwing(attack);
+    const path = swingPathFor(attack);
+    const lunge = prog.swing;
+    dx -= 16 + lunge * (heavy ? 46 : 34);
+    dy -= 10 + lunge * (path === "overhead" ? 26 : path === "body" || path === "uppercut" ? 8 : 16);
+    rot = (attack?.side === "right" ? -1 : 1) * (0.12 + lunge * 0.22);
+    if (outcome === "dodge" && prog.follow > 0) rot += 0.28 * prog.follow;
+    if (outcome === "block" && prog.follow > 0) dx += 10 * prog.follow;
+    sx = 1.12 + lunge * (heavy ? 0.28 : 0.2);
+    sy = 1.1 + lunge * (heavy ? 0.24 : 0.16);
   } else if (pose === "hit") {
     dx += 22;
     dy += 4;
@@ -68,7 +78,25 @@ export function drawRivalSprite(
 
   drawGroundShadow(ctx, x + sideShift, feetY + 4, baseW * 0.38, pose === "knockdown" ? 10 : 14);
 
-  if (pose === "attack") drawMotionStreaks(ctx, dx, dy - baseH * 0.55, baseW, t);
+  if (pose === "attack") {
+    const prog = rivalSwingProgress(poseT);
+    drawRadialSpeedLines(ctx, dx, dy - baseH * 0.52, baseW, rival.look.accent, prog.swing);
+    const trail = [
+      { ox: 22 + prog.swing * 16, oy: 6, a: 0.28 },
+      { ox: 40 + prog.swing * 22, oy: 12, a: 0.16 },
+      { ox: 58 + prog.swing * 26, oy: 18, a: 0.09 },
+    ];
+    for (const g of trail) {
+      ctx.save();
+      ctx.globalAlpha = g.a;
+      ctx.translate(dx + g.ox, dy + g.oy);
+      ctx.rotate(rot + 0.04);
+      ctx.scale(sx * 0.98, sy * 0.98);
+      ctx.filter = `brightness(1.25) saturate(1.45)`;
+      ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
+      ctx.restore();
+    }
+  }
   if (pose === "knockdown") drawDust(ctx, dx, feetY, t, poseT);
 
   ctx.save();
@@ -81,11 +109,11 @@ export function drawRivalSprite(
   ctx.restore();
 
   if (pose === "tell" && attack && !attack.feint) {
-    const gleamX = dx + (attack.side === "left" ? -baseW * 0.28 : attack.side === "right" ? baseW * 0.28 : 0);
-    const gleamY = dy - baseH * 0.56;
-    const gleamR = Math.max(11, baseH * 0.055) + tellFlash * baseH * 0.028;
-    drawGleam(ctx, gleamX, gleamY, gleamR, rival.tellColor, t);
-    starBurst(ctx, gleamX, gleamY - baseH * 0.05, gleamR * 0.72, rival.tellColor, 8);
+    const gleamX = dx + (attack.side === "left" ? -baseW * 0.32 : attack.side === "right" ? baseW * 0.32 : 0);
+    const gleamY = dy - baseH * (attack.height === "low" ? 0.32 : attack.height === "overhead" ? 0.84 : 0.64);
+    const gleamR = Math.max(14, baseH * 0.07) + tellFlash * baseH * 0.035;
+    drawGleam(ctx, gleamX, gleamY, gleamR, "#ffe14a", t);
+    starBurst(ctx, gleamX, gleamY - baseH * 0.03, gleamR * 0.72, "#fff4b0", 8);
   } else if (pose === "tell" && attack?.feint) {
     ctx.save();
     ctx.globalAlpha = 0.45;
@@ -152,22 +180,26 @@ function drawGleam(
   ctx.restore();
 }
 
-function drawMotionStreaks(
+function drawRadialSpeedLines(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
-  t: number,
+  color: string,
+  swing: number,
 ): void {
   ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,0.55)";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.28 + swing * 0.35;
+  ctx.lineWidth = 2.4;
   ctx.lineCap = "round";
-  for (let i = 0; i < 5; i++) {
-    const yy = y - 30 + i * 16 + Math.sin(t * 20 + i) * 3;
+  for (let i = 0; i < 10; i++) {
+    const a = -2.5 + i * 0.28;
+    const inner = w * 0.18;
+    const outer = w * (0.42 + swing * 0.18);
     ctx.beginPath();
-    ctx.moveTo(x + w * 0.42, yy);
-    ctx.lineTo(x + w * 0.72, yy - 6);
+    ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner * 0.7);
+    ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer * 0.7);
     ctx.stroke();
   }
   ctx.restore();

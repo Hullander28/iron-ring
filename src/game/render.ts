@@ -3,7 +3,9 @@ import { comicText, starBurst } from "../draw/primitives";
 import { arenaView, drawArena, drawHazardMark, drawSpotlightPulse, drawVignette } from "../draw/rings";
 import { drawRivalSprite } from "../draw/rivals";
 import { drawScrapSprite } from "../draw/scrap";
+import { drawGuardSheen, drawRivalSwingFx, drawScrapSwingFx, type FightLayout } from "../draw/swings";
 import { scrapLook } from "../data/shop";
+import { scrapPoseKind } from "./anim";
 import type { SaveData } from "../types";
 import type { CombatState } from "./combat";
 
@@ -46,6 +48,19 @@ export function renderFight(
   const rivalFeet = view.portrait ? Math.min(h * 0.8, hudSafe + bubbleRoom + rivalH) : h * (view.compact ? 0.86 : 0.86);
   const scrapX = w * (view.portrait ? 0.3 : view.compact ? 0.3 : 0.26);
   const scrapFeet = h * (view.portrait ? 0.96 : view.compact ? 0.74 : 1.06);
+  const layout: FightLayout = {
+    w,
+    h,
+    portrait: view.portrait,
+    compact: view.compact,
+    scrapX,
+    scrapFeet,
+    scrapH,
+    rivalX,
+    rivalFeet,
+    rivalH,
+    shift,
+  };
 
   drawRivalSprite(
     ctx,
@@ -59,6 +74,7 @@ export function renderFight(
     s.tellFlash,
     shift,
     s.attack,
+    s.rivalOutcome,
   );
 
   if (s.activeSupps.includes("focus") && s.rivalPose === "tell") {
@@ -68,6 +84,19 @@ export function renderFight(
   }
 
   drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save));
+
+  const scrapKind = scrapPoseKind(s.scrapPose);
+  if (scrapKind && s.scrapSwing) {
+    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPose, s.scrapPoseT, t, s.scrapSwing.connected, s.scrapSwing.blocked);
+  } else if (scrapKind) {
+    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPose, s.scrapPoseT, t, s.rivalPose === "hit" || s.rivalPose === "stun", false);
+  }
+  if (s.rivalPose === "attack" && s.attack) {
+    drawRivalSwingFx(ctx, layout, s.rival, s.attack, s.rivalPose, s.rivalPoseT, s.scrapPose, s.rivalOutcome);
+  }
+  if ((s.scrapPose === "block" || s.scrapPose === "blockLow") && (s.rivalPose === "attack" || s.rivalOutcome === "block")) {
+    drawGuardSheen(ctx, layout, s.scrapPose, t);
+  }
 
   if (s.trashT > 0) {
     drawSpeechBubble(ctx, w, h, s.trash, s.rival.id, rivalX + shift, rivalFeet, rivalH, view.portrait, view.compact);

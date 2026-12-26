@@ -29,6 +29,7 @@ let selectedBout = 1;
 let shopTab: "supps" | "train" | "gear" = "supps";
 let pendingSupps: string[] = [];
 let fight: CombatState | null = null;
+let fightPaused = false;
 let lastResult: { won: boolean; cash: number; practice: boolean } | null = null;
 let canvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
@@ -73,6 +74,7 @@ async function launchFight(): Promise<void> {
     console.error(err);
   }
   fight = createFight(selectedBout, save, save.practice && save.cleared[selectedBout - 1] === true, pendingSupps);
+  fightPaused = false;
   introT = 0;
   go("fight");
   audio.bell();
@@ -489,6 +491,14 @@ function startLoop(): void {
     lastT = now;
     resize();
     input.beginFrame();
+    if (fightPaused) {
+      const dpr = canvasDpr();
+      renderFight(ctx, canvas.width / dpr, canvas.height / dpr, fight, save, now / 1000);
+      paintHud();
+      input.endFrame();
+      raf = requestAnimationFrame(loop);
+      return;
+    }
     if (fight.phase === "intro") {
       introT += dt;
       if (introT > 1.1) beginFight(fight);
@@ -615,6 +625,8 @@ declare global {
       giveCash: (n: number) => void;
       fillKo: () => void;
       unlockAll: () => void;
+      pauseFight: (paused?: boolean) => void;
+      poseFight: (patch: Partial<CombatState>) => CombatState | null;
     };
   }
 }
@@ -637,6 +649,15 @@ window.IronRing = {
     save.cleared = save.cleared.map(() => true);
     persist();
     render();
+  },
+  pauseFight: (paused = true) => {
+    fightPaused = paused;
+  },
+  poseFight: (patch) => {
+    if (!fight) return null;
+    Object.assign(fight, patch);
+    fightPaused = true;
+    return fight;
   },
 };
 
