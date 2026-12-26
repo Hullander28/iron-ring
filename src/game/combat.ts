@@ -202,8 +202,9 @@ function startTell(s: CombatState, save: SaveData): void {
   if (s.rival.bout === 1) {
     if (s.attack.side === "left") s.tutorial = "DODGE RIGHT!";
     else if (s.attack.side === "right") s.tutorial = "DODGE LEFT!";
-    else if (s.attack.height === "low") s.tutorial = "DUCK!";
-    else s.tutorial = "TIME IT RIGHT!";
+    else if (s.attack.height === "low") s.tutorial = "BLOCK BODY! DOWN";
+    else if (s.attack.height === "overhead") s.tutorial = "DODGE OR DOWN!";
+    else s.tutorial = "BLOCK HEAD! UP";
   } else if (s.attack.feint) {
     s.tutorial = s.rival.id === "pete" ? "WAIT FOR THE GLOW!" : "WAIT FOR THE REAL TELL!";
   } else {
@@ -384,7 +385,7 @@ function defendOk(s: CombatState, _save: SaveData, action: Action): boolean {
     return false;
   }
   if (a.height === "overhead" || a.unblockable) {
-    if (action === "duck") return true;
+    if (action === "duck" || action === "blockLow") return true;
     if (a.side === "left" && action === "dodgeR") return true;
     if (a.side === "right" && action === "dodgeL") return true;
     if (a.side === "center" && (action === "dodgeL" || action === "dodgeR")) return true;
@@ -509,7 +510,15 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): vo
   }
 }
 
-export function updateCombat(s: CombatState, save: SaveData, dt: number, blocking: boolean): void {
+export function updateCombat(
+  s: CombatState,
+  save: SaveData,
+  dt: number,
+  blocking: boolean,
+  blockLow = false,
+): void {
+  const guardHead = blocking && !blockLow;
+  const guardBody = blockLow;
   if (s.hitstop > 0) {
     s.hitstop -= dt;
     return;
@@ -527,8 +536,10 @@ export function updateCombat(s: CombatState, save: SaveData, dt: number, blockin
   for (const f of s.floaters) f.life -= dt;
   s.floaters = s.floaters.filter((f) => f.life > 0);
 
-  if (blocking && s.phase === "fight" && (s.scrapPose === "guard" || s.scrapPose === "idle" || s.scrapPose === "block" || s.scrapPose === "blockLow")) {
-    s.scrapPose = "block";
+  if (s.phase === "fight" && (s.scrapPose === "guard" || s.scrapPose === "idle" || s.scrapPose === "block" || s.scrapPose === "blockLow")) {
+    if (guardBody) s.scrapPose = "blockLow";
+    else if (guardHead) s.scrapPose = "block";
+    else s.scrapPose = "guard";
   }
 
   if (s.phase === "intro") return;
@@ -567,7 +578,7 @@ export function updateCombat(s: CombatState, save: SaveData, dt: number, blockin
   s.stamina = Math.min(s.staminaMax, s.stamina + dt * 1.4 * regen);
 
   if (s.scrapPoseT > dodgeRecover(save) && (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck" || s.scrapPose === "punchL" || s.scrapPose === "punchR" || s.scrapPose === "body" || s.scrapPose === "hit" || s.scrapPose === "super")) {
-    s.scrapPose = blocking ? "block" : "guard";
+    s.scrapPose = guardBody ? "blockLow" : guardHead ? "block" : "guard";
   }
   if (s.rivalPoseT > 0.35 && (s.rivalPose === "hit" || s.rivalPose === "attack")) {
     if (s.rivalPose === "hit") s.rivalPose = "stun";
@@ -618,8 +629,16 @@ export function updateCombat(s: CombatState, save: SaveData, dt: number, blockin
       s.hazardT = 0.8;
     }
     if (!s.defended) {
-      if (blocking && !s.attack.unblockable && s.attack.height !== "overhead") {
-        applyDefense(s, save, s.attack.height === "low" ? "blockLow" : "block");
+      const low = s.attack.height === "low" || s.attack.kind === "sweep" || s.attack.kind === "uppercut";
+      const overhead = s.attack.height === "overhead" || !!s.attack.unblockable;
+      if (guardBody && (low || overhead) && (!s.attack.unblockable || overhead)) {
+        applyDefense(s, save, overhead ? "duck" : "blockLow");
+      } else if (guardHead && !low && !overhead && !s.attack.unblockable) {
+        applyDefense(s, save, "block");
+      } else if ((guardHead || guardBody) && !overhead) {
+        hurtScrap(s, save, s.attack.damage * 0.55);
+        addFloater(s, low ? "TOO HIGH!" : "TOO LOW!", "#ffb070", 0.35, 0.5);
+        if (s.rival.bout === 1) s.tutorial = low ? "BLOCK BODY! DOWN" : "BLOCK HEAD! UP";
       } else {
         hurtScrap(s, save, s.attack.damage);
         addFloater(s, "HIT!", "#ff6a6a", 0.35, 0.5);

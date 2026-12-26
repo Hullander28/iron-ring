@@ -4,7 +4,7 @@ import { boutArtReady, fighterSrc, portraitSrc, preloadAllGameplayArt, preloadBo
 import { CIRCUITS } from "./data/circuits";
 import { RIVALS, rivalByBout } from "./data/roster";
 import { GEAR, SUPPLEMENTS, TRAIN_COST, TRAIN_STATIONS, gearById, scrapLook, unlockedGear } from "./data/shop";
-import { renderFight } from "./game/render";
+import { canvasDpr, renderFight } from "./game/render";
 import {
   beginFight,
   createFight,
@@ -14,7 +14,7 @@ import {
   updateCombat,
   type CombatState,
 } from "./game/combat";
-import { Input, type Action } from "./input";
+import { Input } from "./input";
 import { loadSave, writeSave } from "./save";
 import type { GearSlot, SaveData, Screen, TrainKey } from "./types";
 
@@ -268,16 +268,22 @@ function fightHtml(): string {
       <div class="ko-meter" id="ko-meter"><i id="ko-fill"></i><b id="ko-max">MAX</b></div>
       <div class="ko-state" id="ko-state">CHARGING</div>
     </div>
-    <div class="hint">A/D dodge · S duck · Shift block · J/K jab · Down+J/K body · Space KO Super · Gamepad supported</div>
-    <div class="touch">
-      <button class="dodge" data-act="dodgeL">DODGE L</button>
-      <button class="dodge" data-act="duck">DUCK</button>
-      <button class="dodge" data-act="dodgeR">DODGE R</button>
-      <button class="block" data-hold="block">BLOCK</button>
-      <button class="jab" data-act="jabL">JAB L</button>
-      <button class="jab" data-act="jabR">JAB R</button>
-      <button class="jab" data-act="body">BODY</button>
-      <button class="super" id="ko-btn" data-act="super">KO SUPER</button>
+    <div class="hint">W/↑ Block Head · S/↓ Block Body<br/>A/D or ←/→ Dodge · J/K Punch · Space KO Super</div>
+    <div class="pad-dock">
+      <div class="dpad" id="dpad" role="group" aria-label="D-pad">
+        <div class="dpad-arm up"><b>▲</b><small>HEAD</small></div>
+        <div class="dpad-arm left"><b>◀</b></div>
+        <div class="dpad-hub"></div>
+        <div class="dpad-arm right"><b>▶</b></div>
+        <div class="dpad-arm down"><b>▼</b><small>BODY</small></div>
+      </div>
+      <div class="arcade">
+        <button class="super" id="ko-btn" type="button">SUPER</button>
+        <div class="punches">
+          <button class="punch" type="button" data-punch="L"><b>L</b><small class="zone">HEAD</small></button>
+          <button class="punch" type="button" data-punch="R"><b>R</b><small class="zone">HEAD</small></button>
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -387,9 +393,9 @@ function controlsHtml(): string {
   return `<div class="shell menu">
     <button class="btn ghost" data-go="title">BACK</button>
     <h1 class="brand" style="font-size:48px">CONTROLS</h1>
-    <p>Phone: swipe or big pads. Dodge L/R, Duck, hold Block, Jab L/R, Body, KO Super.</p>
-    <p>PC: A/D or arrows, S/Down, Shift block, J/K or mouse, Down+J/K body, Space/E Super.</p>
-    <p>Steam Deck: stick/D-pad, LB block, X/B punch, RB/Y Super.</p>
+    <p>Phone: D-pad Left/Right dodge, Up blocks head, Down blocks body. Hold Down + L/R for a body blow. SUPER when the meter is full.</p>
+    <p>PC: W/↑ Block Head · S/↓ Block Body · A/D or ←/→ Dodge · J/K Punch · Space KO Super. Hold Down + J/K for a body blow.</p>
+    <p>Gamepad: D-pad / stick, Up head guard, Down body guard, X/B punch, RB/Y Super.</p>
     <img class="hero-art" src="./art/00_style_reference.jpg" alt="Style reference" />
   </div>`;
 }
@@ -453,20 +459,23 @@ function bind(): void {
     go("fight");
     audio.bell();
   });
-  app.querySelectorAll<HTMLButtonElement>("[data-act]").forEach((el) => {
-    el.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      audio.unlock();
-      input.fire(el.dataset.act as Action);
+  if (screen === "fight") {
+    input.bindFightControls(app);
+    input.onDpad = (dir) => {
+      const pad = app.querySelector("#dpad");
+      pad?.classList.remove("up", "down", "left", "right");
+      if (dir) pad?.classList.add(dir);
+      const zone = dir === "down" ? "BODY" : "HEAD";
+      app.querySelectorAll(".punch .zone").forEach((el) => {
+        el.textContent = zone;
+      });
+    };
+    app.querySelector("#dpad")?.addEventListener("pointerdown", () => audio.unlock());
+    app.querySelector("#ko-btn")?.addEventListener("pointerdown", () => audio.unlock());
+    app.querySelectorAll("[data-punch]").forEach((el) => {
+      el.addEventListener("pointerdown", () => audio.unlock());
     });
-  });
-  const blockBtn = app.querySelector<HTMLButtonElement>("[data-hold=block]");
-  blockBtn?.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    input.setBlock(true);
-  });
-  blockBtn?.addEventListener("pointerup", () => input.setBlock(false));
-  blockBtn?.addEventListener("pointerleave", () => input.setBlock(false));
+  }
 }
 
 function startLoop(): void {
@@ -484,7 +493,9 @@ function startLoop(): void {
       introT += dt;
       if (introT > 1.1) beginFight(fight);
     } else {
-      const block = input.held.has("block") || input.held.has("blockLow");
+      const blockHead = input.held.has("block");
+      const blockLow = input.held.has("blockLow");
+      const block = blockHead || blockLow;
       if (input.consume("dodgeL")) {
         handleAction(fight, save, "dodgeL");
         audio.whoosh();
@@ -513,9 +524,9 @@ function startLoop(): void {
         handleAction(fight, save, "super");
         audio.ko();
       }
-      if (block) handleAction(fight, save, input.held.has("blockLow") ? "blockLow" : "block");
+      if (block) handleAction(fight, save, blockLow ? "blockLow" : "block");
       const telling = fight.rivalPose === "tell" && fight.tellFlash > 0.95;
-      updateCombat(fight, save, dt, block);
+      updateCombat(fight, save, dt, blockHead, blockLow);
       if (telling) audio.tell(fight.rival.bout);
       if (fight.phase === "roundend") {
         shopFrom = "corner";
@@ -529,7 +540,8 @@ function startLoop(): void {
         return;
       }
     }
-    renderFight(ctx, canvas.width / (window.devicePixelRatio || 1), canvas.height / (window.devicePixelRatio || 1), fight, save, now / 1000);
+    const dpr = canvasDpr();
+    renderFight(ctx, canvas.width / dpr, canvas.height / dpr, fight, save, now / 1000);
     paintHud();
     input.endFrame();
     raf = requestAnimationFrame(loop);
@@ -539,7 +551,7 @@ function startLoop(): void {
 
 function resize(): void {
   if (!canvas) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = canvasDpr();
   const r = canvas.getBoundingClientRect();
   const w = Math.max(1, Math.floor(r.width * dpr));
   const h = Math.max(1, Math.floor(r.height * dpr));
@@ -566,8 +578,13 @@ function paintHud(): void {
   if (ko) ko.style.width = `${fight.ko}%`;
   meter?.classList.toggle("max", fight.ko >= 100);
   btn?.classList.toggle("ready", fight.ko >= 100);
+  if (btn) btn.textContent = fight.ko >= 100 ? "SUPER!" : "SUPER";
   const koState = document.querySelector("#ko-state");
   if (koState) koState.textContent = fight.ko >= 100 ? "SUPER READY!" : "CHARGING";
+  const zone = input.bodyHeld() ? "BODY" : "HEAD";
+  document.querySelectorAll(".punch .zone").forEach((el) => {
+    el.textContent = zone;
+  });
   const stam = document.querySelector("#stam");
   if (stam) {
     stam.innerHTML = Array.from({ length: fight.staminaMax }, (_, i) => `<span class="pip ${i < fight!.stamina ? "on" : ""}"></span>`).join("");
