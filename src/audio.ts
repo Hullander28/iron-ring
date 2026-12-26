@@ -114,6 +114,13 @@ export class ArcadeAudio {
     this.tone(640, 0.06, "square", 0.08, this.sfxGain);
   }
 
+  gassed(): void {
+    this.unlock();
+    this.tone(92, 0.16, "sine", 0.2, this.sfxGain, -30);
+    this.tone(70, 0.22, "triangle", 0.12, this.sfxGain, -18);
+    this.noise(0.1, 0.08, 180);
+  }
+
   startMusic(): void {
     this.unlock();
     if (this.muteMusic || this.musicTimer != null) return;

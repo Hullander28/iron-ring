@@ -111,10 +111,37 @@ button { font-family: inherit; cursor: pointer; }
 .hud-sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28vw; }
 .bar { height: 14px; background: #2a2030; border: 2px solid #0b0b10; border-radius: 6px; overflow: hidden; margin-top: 4px; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #3ad06a, #ffe14a, #ff6a1a); }
-.pips { display: flex; gap: 3px; margin-top: 4px; }
+.pips { display: flex; gap: 3px; margin-top: 3px; }
 .pips.right { justify-content: flex-end; }
 .pip { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #0b0b10; background: #3a3048; }
 .pip.on { background: #3ad0ff; }
+.cardio { display: grid; grid-template-columns: auto 1fr auto; gap: 4px; align-items: center; margin-top: 3px; min-width: 0; }
+.cardio.right { direction: rtl; }
+.cardio.right .cardio-label, .cardio.right .cardio-badge { direction: ltr; }
+.cardio-label {
+  font-family: Bangers, Impact, sans-serif; font-size: 10px; letter-spacing: 0.6px;
+  color: #9ad8ff; text-shadow: 1px 1px 0 #0b0b10;
+}
+.cardio-bar {
+  height: 8px; background: #1a2438; border: 2px solid #0b0b10; border-radius: 5px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px #2a4060;
+}
+.cardio-bar > i {
+  display: block; height: 100%; width: 100%;
+  background: linear-gradient(90deg, #1ec8c0, #7dffb0 55%, #ffe14a);
+}
+.cardio.low .cardio-bar > i { background: linear-gradient(90deg, #ff8a1f, #ffe14a); }
+.cardio.low .cardio-bar { animation: cardioPulse 0.55s infinite; }
+.cardio.gassed .cardio-bar > i { background: linear-gradient(90deg, #8a2030, #ff4a3a); }
+.cardio.gassed .cardio-bar { animation: cardioFlash 0.32s infinite; }
+.cardio.gassed .cardio-label { color: #ff8a1f; }
+.cardio-badge {
+  font-family: Bangers, Impact, sans-serif; font-size: 10px; color: #ff8a1f;
+  min-width: 0; letter-spacing: 0.4px; text-shadow: 1px 1px 0 #0b0b10;
+}
+.cardio.gassed .cardio-badge { animation: readyPulse 0.4s infinite; }
+@keyframes cardioPulse { 50% { filter: brightness(1.25); box-shadow: 0 0 8px #ff8a1f; } }
+@keyframes cardioFlash { 50% { filter: brightness(1.45); box-shadow: 0 0 10px #ff4a3a; } }
 .clock {
   text-align: center; font-family: Bangers, Impact, sans-serif;
   position: relative; z-index: 4; white-space: nowrap; min-width: 118px;
@@ -212,6 +239,18 @@ button { font-family: inherit; cursor: pointer; }
 .punch b { font-size: 28px; line-height: 1; }
 .punch small { font-size: 11px; letter-spacing: 0.8px; color: #ffe14a; }
 .punch.hot { transform: translateY(3px); box-shadow: 0 2px 0 #0b0b10; filter: brightness(1.12); }
+.punch.gassed, .arcade .super.gassed {
+  filter: grayscale(0.75) brightness(0.55);
+  opacity: 0.72;
+  box-shadow: 0 3px 0 #0b0b10;
+}
+.punches.deny .punch, .arcade .super.deny {
+  animation: punchDeny 0.28s;
+}
+@keyframes punchDeny {
+  25% { transform: translateX(-4px); filter: grayscale(0.4) brightness(1.2); }
+  75% { transform: translateX(4px); }
+}
 
 .shop, .result, .codex { flex: 1; overflow: auto; padding: 12px; background: #160e20; }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -255,6 +294,10 @@ button { font-family: inherit; cursor: pointer; }
   .hud-face { width: 36px; height: 36px; }
   .hud-name { font-size: 14px; }
   .hud-sub { display: none; }
+  .cardio-label, .cardio-badge { font-size: 9px; }
+  .cardio-bar { height: 6px; }
+  .pips { margin-top: 2px; }
+  .pip { width: 8px; height: 8px; }
   .ko-label, .ko-state { font-size: 12px; }
   .clock b { font-size: 20px; }
   .pad-dock {
@@ -291,6 +334,11 @@ button { font-family: inherit; cursor: pointer; }
   .hud-sub { display: none; }
   .hud-face { width: 36px; height: 36px; }
   .bar { height: 10px; }
+  .cardio { gap: 3px; margin-top: 2px; }
+  .cardio-label { font-size: 8px; }
+  .cardio-badge { font-size: 8px; }
+  .cardio-bar { height: 7px; }
+  .pip { width: 8px; height: 8px; }
   .ko-wrap { bottom: calc(178px + var(--safe-b)); width: min(240px, 58%); }
   .ko-label, .ko-state { font-size: 13px; }
   .ko-meter { height: 18px; }

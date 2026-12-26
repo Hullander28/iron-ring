@@ -10,10 +10,12 @@ import {
   createFight,
   handleAction,
   payout,
+  refillScrapCardio,
   startRound,
   updateCombat,
   type CombatState,
 } from "./game/combat";
+import { cardioRatio } from "./game/cardio";
 import { Input } from "./input";
 import { loadSave, writeSave } from "./save";
 import type { GearSlot, SaveData, Screen, TrainKey } from "./types";
@@ -108,9 +110,10 @@ function buySupp(id: string): void {
   if (item.corner && fight && screen === "corner") {
     if (id === "tonic") {
       fight.scrapHp = Math.min(fight.scrapMax, fight.scrapHp + fight.scrapMax * 0.35);
+      refillScrapCardio(fight);
     }
     if (id === "salts") {
-      fight.stamina = fight.staminaMax;
+      refillScrapCardio(fight);
       fight.saltsBoost = true;
     }
   } else if (!pendingSupps.includes(id)) {
@@ -251,7 +254,11 @@ function fightHtml(): string {
           <div class="hud-name">SCRAP</div>
           <div class="hud-sub">THE UNDERDOG</div>
           <div class="bar"><i id="hp-scrap"></i></div>
-          <div class="pips" id="stam"></div>
+          <div class="cardio" id="cardio-scrap">
+            <span class="cardio-label">CARDIO</span>
+            <div class="cardio-bar"><i id="cardio-scrap-fill"></i></div>
+            <b class="cardio-badge" id="cardio-scrap-badge"></b>
+          </div>
         </div>
       </div>
       <div class="clock"><span id="round-label">ROUND 1</span><b id="clock">1:30</b><span>CHAMPIONSHIP BOUT</span></div>
@@ -260,6 +267,11 @@ function fightHtml(): string {
           <div class="hud-name">${r.short}</div>
           <div class="hud-sub">${r.title.toUpperCase()}</div>
           <div class="bar"><i id="hp-rival"></i></div>
+          <div class="cardio right" id="cardio-rival">
+            <span class="cardio-label">CARDIO</span>
+            <div class="cardio-bar"><i id="cardio-rival-fill"></i></div>
+            <b class="cardio-badge" id="cardio-rival-badge"></b>
+          </div>
           <div class="pips right" id="kd"></div>
         </div>
         <img class="hud-face rival-face" src="${portraitSrc(r.id)}" alt="" />
@@ -519,20 +531,21 @@ function startLoop(): void {
         audio.whoosh();
       }
       if (input.consume("jabL")) {
-        handleAction(fight, save, "jabL");
-        audio.thud();
+        if (handleAction(fight, save, "jabL") === "gassed") denyGassedPunch();
+        else audio.thud();
       }
       if (input.consume("jabR")) {
-        handleAction(fight, save, "jabR");
-        audio.thud();
+        if (handleAction(fight, save, "jabR") === "gassed") denyGassedPunch();
+        else audio.thud();
       }
       if (input.consume("body")) {
-        handleAction(fight, save, "body");
-        audio.thud(true);
+        if (handleAction(fight, save, "body") === "gassed") denyGassedPunch();
+        else audio.thud(true);
       }
       if (input.consume("super")) {
-        handleAction(fight, save, "super");
-        audio.ko();
+        const superResult = handleAction(fight, save, "super");
+        if (superResult === "gassed") denyGassedPunch();
+        else if (superResult === "ok") audio.ko();
       }
       if (block) handleAction(fight, save, blockLow ? "blockLow" : "block");
       const telling = fight.rivalPose === "tell" && fight.tellFlash > 0.95;
@@ -595,14 +608,41 @@ function paintHud(): void {
   document.querySelectorAll(".punch .zone").forEach((el) => {
     el.textContent = zone;
   });
-  const stam = document.querySelector("#stam");
-  if (stam) {
-    stam.innerHTML = Array.from({ length: fight.staminaMax }, (_, i) => `<span class="pip ${i < fight!.stamina ? "on" : ""}"></span>`).join("");
+  paintCardio("scrap", fight.stamina, fight.staminaMax, fight.scrapGassed);
+  paintCardio("rival", fight.rivalStamina, fight.rivalStaminaMax, fight.rivalGassed);
+  const locked = fight.scrapGassed;
+  document.querySelectorAll<HTMLButtonElement>("[data-punch], #ko-btn").forEach((el) => {
+    el.classList.toggle("gassed", locked);
+    el.setAttribute("aria-disabled", locked ? "true" : "false");
+  });
+  if (fight.gassedDenyT > 0) {
+    document.querySelector(".punches")?.classList.add("deny");
+    document.querySelector("#ko-btn")?.classList.add("deny");
+  } else {
+    document.querySelector(".punches")?.classList.remove("deny");
+    document.querySelector("#ko-btn")?.classList.remove("deny");
   }
   const kd = document.querySelector("#kd");
   if (kd) {
     kd.innerHTML = Array.from({ length: 3 }, (_, i) => `<span class="pip ${i < fight!.rivalKd ? "on" : ""}"></span>`).join("");
   }
+}
+
+function paintCardio(who: "scrap" | "rival", value: number, max: number, gassed: boolean): void {
+  const ratio = cardioRatio(value, max);
+  const fill = document.querySelector<HTMLElement>(`#cardio-${who}-fill`);
+  const wrap = document.querySelector(`#cardio-${who}`);
+  const badge = document.querySelector(`#cardio-${who}-badge`);
+  if (fill) fill.style.width = `${ratio * 100}%`;
+  wrap?.classList.toggle("low", ratio > 0 && ratio < 0.32);
+  wrap?.classList.toggle("gassed", gassed || ratio <= 0);
+  if (badge) badge.textContent = gassed ? (who === "scrap" ? "GASSED!" : "TIRED") : ratio < 0.32 ? "TIRED" : "";
+}
+
+function denyGassedPunch(): void {
+  audio.gassed();
+  document.querySelector(".punches")?.classList.add("deny");
+  document.querySelector("#ko-btn")?.classList.add("deny");
 }
 
 function formatClock(t: number): string {
@@ -627,6 +667,7 @@ declare global {
       unlockAll: () => void;
       pauseFight: (paused?: boolean) => void;
       poseFight: (patch: Partial<CombatState>) => CombatState | null;
+      setCardio: (who: "scrap" | "rival", value: number) => CombatState | null;
     };
   }
 }
@@ -657,6 +698,24 @@ window.IronRing = {
     if (!fight) return null;
     Object.assign(fight, patch);
     fightPaused = true;
+    return fight;
+  },
+  setCardio: (who, value) => {
+    if (!fight) return null;
+    if (who === "scrap") {
+      fight.stamina = Math.max(0, Math.min(fight.staminaMax, value));
+      fight.scrapGassed = fight.stamina <= 0;
+      fight.scrapCardioLock = 0;
+    } else {
+      fight.rivalStamina = Math.max(0, Math.min(fight.rivalStaminaMax, value));
+      fight.rivalGassed = fight.rivalStamina <= 0;
+      fight.rivalCardioLock = 0;
+      if (fight.rivalGassed) {
+        fight.attack = null;
+        fight.rivalPose = "idle";
+        fight.tellFlash = 0;
+      }
+    }
     return fight;
   },
 };
