@@ -87,9 +87,9 @@ export function renderFight(
 
   const scrapKind = scrapPoseKind(s.scrapPose);
   if (scrapKind && s.scrapSwing) {
-    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPoseT, s.scrapSwing.connected, s.scrapSwing.blocked);
+    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPose, s.scrapPoseT, t, s.scrapSwing.connected, s.scrapSwing.blocked);
   } else if (scrapKind) {
-    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPoseT, s.rivalPose === "hit" || s.rivalPose === "stun", false);
+    drawScrapSwingFx(ctx, layout, scrapKind, s.scrapPose, s.scrapPoseT, t, s.rivalPose === "hit" || s.rivalPose === "stun", false);
   }
   if (s.rivalPose === "attack" && s.attack) {
     drawRivalSwingFx(ctx, layout, s.rival, s.attack, s.rivalPose, s.rivalPoseT, s.scrapPose, s.rivalOutcome);

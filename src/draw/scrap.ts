@@ -14,19 +14,33 @@ export function scrapSpriteForPose(pose: Pose, poseT = 1): ScrapSprite {
   return "scrap_guard";
 }
 
-export function drawScrapSprite(
-  ctx: CanvasRenderingContext2D,
+export interface ScrapDrawPose {
+  dx: number;
+  dy: number;
+  rot: number;
+  sx: number;
+  sy: number;
+  baseW: number;
+  baseH: number;
+}
+
+const GLOVE_UV: Record<ScrapSprite, { u: number; v: number }> = {
+  scrap_guard: { u: 0.86, v: 0.34 },
+  scrap_jab_l: { u: 0.97, v: 0.33 },
+  scrap_jab_r: { u: 0.97, v: 0.28 },
+  scrap_uppercut: { u: 0.84, v: 0.14 },
+};
+
+export function scrapDrawPose(
   x: number,
   feetY: number,
   height: number,
   pose: Pose,
   poseT: number,
   t: number,
-  gear: GearLook,
-): void {
+): ScrapDrawPose | null {
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
-  if (!img) return;
-
+  if (!img) return null;
   const aspect = img.naturalWidth / img.naturalHeight;
   const baseH = height;
   const baseW = baseH * aspect;
@@ -39,7 +53,6 @@ export function drawScrapSprite(
   let rot = 0;
   let sx = 1;
   let sy = 1;
-  let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
 
   if (pose === "dodgeL") {
     const snap = Math.min(1, poseT * 14);
@@ -94,10 +107,6 @@ export function drawScrapSprite(
       rot = side * (-0.04 - ext * 0.08);
       sx = 1.04 + ext * 0.08;
       sy = 1.02 + ext * (superHit ? 0.1 : 0.04);
-      ghosts = [
-        { x: dx - 22 - ext * 14, y: dy + 6, rot: rot + 0.05, a: 0.34 },
-        { x: dx - 40 - ext * 18, y: dy + 10, rot: rot + 0.1, a: 0.18 },
-      ];
     } else {
       const back = prog.follow;
       dx += (1 - back) * (superHit ? 42 : 32);
@@ -108,6 +117,62 @@ export function drawScrapSprite(
     }
   } else if (pose === "victory") {
     dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
+  }
+
+  return { dx, dy, rot, sx, sy, baseW, baseH };
+}
+
+export function scrapGloveTip(
+  x: number,
+  feetY: number,
+  height: number,
+  pose: Pose,
+  poseT: number,
+  t: number,
+): { x: number; y: number } | null {
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t);
+  if (!drawn) return null;
+  const uv = GLOVE_UV[scrapSpriteForPose(pose, poseT)];
+  const lx = -drawn.baseW * 0.42 + uv.u * drawn.baseW;
+  const ly = -drawn.baseH + uv.v * drawn.baseH;
+  const px = lx * drawn.sx;
+  const py = ly * drawn.sy;
+  const c = Math.cos(drawn.rot);
+  const s = Math.sin(drawn.rot);
+  return {
+    x: drawn.dx + px * c - py * s,
+    y: drawn.dy + px * s + py * c,
+  };
+}
+
+export function drawScrapSprite(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  feetY: number,
+  height: number,
+  pose: Pose,
+  poseT: number,
+  t: number,
+  gear: GearLook,
+): void {
+  const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t);
+  if (!img || !drawn) return;
+
+  const { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
+  const kind = scrapPoseKind(pose);
+  let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
+
+  if (kind) {
+    const prog = scrapSwingProgress(kind, poseT);
+    if (prog.phase === "extend") {
+      const ext = prog.extend;
+      ghosts = [
+        { x: dx - 18 - ext * 12, y: dy + 4, rot: rot + 0.04, a: 0.32 },
+        { x: dx - 34 - ext * 16, y: dy + 8, rot: rot + 0.08, a: 0.18 },
+        { x: dx - 50 - ext * 18, y: dy + 12, rot: rot + 0.12, a: 0.1 },
+      ];
+    }
   }
 
   drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");

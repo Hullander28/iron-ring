@@ -1,9 +1,9 @@
 import { INK, starBurst } from "./primitives";
+import { scrapGloveTip } from "./scrap";
 import {
   clamp,
   easeOutCubic,
   isHeavySwing,
-  lerp,
   rivalSwingProgress,
   scrapSwingProgress,
   swingPathFor,
@@ -47,10 +47,10 @@ export function scrapTargets(layout: FightLayout, pose: Pose): { head: Pt; body:
 export function rivalAnchors(layout: FightLayout): { left: Pt; right: Pt; chest: Pt; hip: Pt } {
   const x = layout.rivalX + layout.shift;
   return {
-    left: { x: x - layout.rivalH * 0.18, y: layout.rivalFeet - layout.rivalH * 0.64 },
-    right: { x: x + layout.rivalH * 0.16, y: layout.rivalFeet - layout.rivalH * 0.62 },
-    chest: { x: x - layout.rivalH * 0.04, y: layout.rivalFeet - layout.rivalH * 0.54 },
-    hip: { x: x - layout.rivalH * 0.06, y: layout.rivalFeet - layout.rivalH * 0.34 },
+    left: { x: x - layout.rivalH * 0.2, y: layout.rivalFeet - layout.rivalH * 0.64 },
+    right: { x: x + layout.rivalH * 0.18, y: layout.rivalFeet - layout.rivalH * 0.62 },
+    chest: { x: x - layout.rivalH * 0.06, y: layout.rivalFeet - layout.rivalH * 0.54 },
+    hip: { x: x - layout.rivalH * 0.08, y: layout.rivalFeet - layout.rivalH * 0.34 },
   };
 }
 
@@ -58,7 +58,9 @@ export function drawScrapSwingFx(
   ctx: CanvasRenderingContext2D,
   layout: FightLayout,
   kind: ScrapSwingKind,
+  pose: Pose,
   poseT: number,
+  t: number,
   connected: boolean,
   blocked: boolean,
 ): void {
@@ -67,33 +69,30 @@ export function drawScrapSwingFx(
 
   const body = kind === "body";
   const superHit = kind === "super";
-  const from: Pt = {
-    x: layout.scrapX + layout.scrapH * (kind === "jabL" || body ? 0.16 : 0.22),
-    y: layout.scrapFeet - layout.scrapH * (body ? 0.38 : superHit ? 0.78 : 0.58),
-  };
-  const reach = prog.phase === "extend" ? easeOutCubic(prog.extend) : 1 - prog.follow * 0.7;
-  const impact: Pt = {
-    x: layout.rivalX + layout.shift - layout.rivalH * 0.12,
-    y: layout.rivalFeet - layout.rivalH * (body ? 0.42 : superHit ? 0.8 : 0.84),
-  };
-  const target: Pt = {
-    x: lerp(from.x, impact.x, reach),
-    y: lerp(from.y, impact.y, reach),
+  const tip = scrapGloveTip(layout.scrapX, layout.scrapFeet, layout.scrapH, pose, poseT, t);
+  if (!tip) return;
+
+  const reach = prog.phase === "extend" ? easeOutCubic(prog.extend) : 1 - prog.follow * 0.65;
+  const dir = scrapPunchDir(kind);
+  const len = layout.scrapH * (superHit ? 0.52 : body ? 0.36 : 0.44) * (0.55 + reach * 0.45);
+  const tail: Pt = {
+    x: tip.x - dir.x * len,
+    y: tip.y - dir.y * len,
   };
   const ctrl: Pt = {
-    x: (from.x + target.x) * 0.5,
-    y: Math.min(from.y, target.y) - layout.h * (superHit ? 0.1 : body ? 0.01 : 0.06),
+    x: (tip.x + tail.x) * 0.5 + dir.y * len * (superHit ? 0.55 : 0.46),
+    y: (tip.y + tail.y) * 0.5 - dir.x * len * (superHit ? 0.28 : body ? -0.34 : 0.48),
   };
 
-  drawTaperedSmear(
+  drawWindCrescent(
     ctx,
-    from,
+    tail,
     ctrl,
-    target,
-    layout.scrapH * (superHit ? 0.055 : 0.038),
-    superHit ? "#ff8a1f" : "#1ec8c0",
-    superHit ? "#ffe14a" : "#f4fffe",
-    reach,
+    tip,
+    layout.scrapH * (superHit ? 0.018 : 0.012),
+    superHit ? "rgba(255, 168, 48, 0.42)" : "rgba(90, 230, 224, 0.32)",
+    superHit ? "rgba(255, 244, 190, 0.78)" : "rgba(244, 255, 254, 0.74)",
+    0.7 + reach * 0.22,
   );
 
   if (prog.phase === "follow" && prog.follow < 0.55 && (connected || blocked)) {
@@ -122,36 +121,27 @@ export function drawRivalSwingFx(
   const targets = scrapTargets(layout, scrapPose);
   const start = startFor(path, anchors);
   const aimed = aimFor(path, targets, scrapPose, outcome);
-  const whip = Math.max(0.12, prog.swing);
-  const glove = pointOnPath(path, start, aimed, whip, layout);
-  const size =
-    layout.rivalH *
-    (path === "jab" ? 0.1 + whip * 0.12 : heavy ? 0.175 : 0.145) *
-    (layout.portrait ? 0.95 : 1);
-
-  drawSpeedBurst(ctx, start.x, start.y, glove.x, glove.y, rival.look.accent);
-
-  const tail = pointOnPath(path, start, aimed, Math.max(0, whip - 0.88), layout);
+  const whip = Math.max(0.18, prog.swing);
+  const tip = pointOnPath(path, start, aimed, whip, layout);
+  const tailT = Math.max(0, whip - (heavy ? 0.72 : 0.58));
+  const tail = pointOnPath(path, start, aimed, tailT, layout);
   const ctrl = controlFor(path, start, aimed, layout);
-  drawTaperedSmear(
+
+  drawWindCrescent(
     ctx,
     tail,
     ctrl,
-    glove,
-    size * (heavy ? 0.62 : 0.48),
-    heavy ? rival.look.accent : rival.look.gloves,
-    "#fff8dc",
-    whip,
+    tip,
+    layout.rivalH * (heavy ? 0.03 : 0.022),
+    hexAlpha(rival.look.gloves, 0.32),
+    "rgba(255,255,255,0.82)",
+    0.62 + whip * 0.3,
   );
-
-  const elbow = pointOnPath(path, start, aimed, Math.max(0, whip - 0.55), layout);
-  drawForearm(ctx, elbow, glove, rival.look.skin, rival.look.skinShade, size * 0.34);
-  drawBoxingGlove(ctx, glove.x, glove.y, size, rival.look.gloves, rival.look.gloveShade, gloveAngle(path, whip, attack.side));
 
   if (poseT >= 0.2 && outcome && outcome !== "pending") {
     if (outcome === "block") drawClash(ctx, aimed.x, aimed.y, layout.scrapH * 0.11, "#9ad8ff");
     else if (outcome === "hit") drawImpactBurst(ctx, aimed.x, aimed.y, layout.scrapH * 0.12, heavy);
-    else drawWhiff(ctx, glove.x, glove.y, aimed.x, aimed.y, rival.look.gloves);
+    else drawWhiffArc(ctx, tail, ctrl, tip, rival.look.gloves);
   }
 }
 
@@ -176,6 +166,13 @@ export function drawGuardSheen(
   ctx.arc(g.x, g.y, layout.scrapH * 0.09, -0.8, 0.5);
   ctx.stroke();
   ctx.restore();
+}
+
+function scrapPunchDir(kind: ScrapSwingKind): Pt {
+  if (kind === "super") return { x: 0.62, y: -0.78 };
+  if (kind === "body") return { x: 0.92, y: 0.38 };
+  if (kind === "jabL") return { x: 0.96, y: 0.08 };
+  return { x: 0.9, y: -0.28 };
 }
 
 function startFor(path: SwingPath, a: ReturnType<typeof rivalAnchors>): Pt {
@@ -207,27 +204,18 @@ function aimFor(
 function controlFor(path: SwingPath, start: Pt, end: Pt, layout: FightLayout): Pt {
   const midX = (start.x + end.x) * 0.5;
   const midY = (start.y + end.y) * 0.5;
-  if (path === "hookL") return { x: midX - layout.w * 0.02, y: midY - layout.h * 0.12 };
-  if (path === "hookR") return { x: midX + layout.w * 0.05, y: midY - layout.h * 0.14 };
-  if (path === "haymaker") return { x: midX + layout.w * 0.08, y: Math.min(start.y, end.y) - layout.h * 0.18 };
-  if (path === "body") return { x: midX, y: Math.max(start.y, end.y) + layout.h * 0.1 };
-  if (path === "uppercut") return { x: midX - layout.w * 0.03, y: Math.max(start.y, end.y) + layout.h * 0.08 };
-  if (path === "overhead") return { x: midX, y: Math.min(start.y, end.y) - layout.h * 0.14 };
-  return { x: midX, y: midY - layout.h * 0.03 };
+  if (path === "hookL") return { x: midX - layout.w * 0.04, y: midY - layout.h * 0.14 };
+  if (path === "hookR") return { x: midX + layout.w * 0.06, y: midY - layout.h * 0.16 };
+  if (path === "haymaker") return { x: midX + layout.w * 0.1, y: Math.min(start.y, end.y) - layout.h * 0.2 };
+  if (path === "body") return { x: midX, y: Math.max(start.y, end.y) + layout.h * 0.12 };
+  if (path === "uppercut") return { x: midX - layout.w * 0.04, y: Math.max(start.y, end.y) + layout.h * 0.1 };
+  if (path === "overhead") return { x: midX, y: Math.min(start.y, end.y) - layout.h * 0.16 };
+  return { x: midX, y: midY - layout.h * 0.05 };
 }
 
 function pointOnPath(path: SwingPath, start: Pt, end: Pt, t: number, layout: FightLayout): Pt {
   const p = quad(start, controlFor(path, start, end, layout), end, clamp(t, 0, 1));
   return { x: clamp(p.x, 12, layout.w - 12), y: clamp(p.y, 12, layout.h - 12) };
-}
-
-function gloveAngle(path: SwingPath, whip: number, side: AttackDef["side"]): number {
-  if (path === "jab") return -0.2;
-  if (path === "uppercut") return -1.15 + whip * 0.35;
-  if (path === "body") return 0.55 - whip * 0.95;
-  if (path === "overhead") return 1.15;
-  if (path === "hookL" || side === "left") return -0.9 + whip * 1.5;
-  return 0.75 - whip * 1.55;
 }
 
 function quad(a: Pt, c: Pt, b: Pt, t: number): Pt {
@@ -238,141 +226,58 @@ function quad(a: Pt, c: Pt, b: Pt, t: number): Pt {
   };
 }
 
-function drawTaperedSmear(
+function drawWindCrescent(
   ctx: CanvasRenderingContext2D,
   from: Pt,
   ctrl: Pt,
   to: Pt,
   width: number,
+  tint: string,
   core: string,
-  glow: string,
-  amount: number,
+  alpha: number,
 ): void {
-  if (amount <= 0.05) return;
-  const ribbon = (extra: number, fill: string) => {
-    const steps = 18;
-    const left: Pt[] = [];
-    const right: Pt[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = (i / steps) * amount;
-      const p = quad(from, ctrl, to, t);
-      const p2 = quad(from, ctrl, to, Math.min(1, t + 0.02));
-      const dx = p2.x - p.x;
-      const dy = p2.y - p.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const taper = 0.34 + (i / steps) * 0.66;
-      const w = width * taper + extra;
-      const nx = (-dy / len) * w;
-      const ny = (dx / len) * w;
-      left.push({ x: p.x + nx, y: p.y + ny });
-      right.push({ x: p.x - nx, y: p.y - ny });
-    }
-    ctx.beginPath();
-    ctx.moveTo(left[0]!.x, left[0]!.y);
-    for (const p of left) ctx.lineTo(p.x, p.y);
-    for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i]!.x, right[i]!.y);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
+  const steps = 26;
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const p = quad(from, ctrl, to, t);
+    const p2 = quad(from, ctrl, to, Math.min(1, t + 0.02));
+    const dx = p2.x - p.x;
+    const dy = p2.y - p.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const taper = Math.sin(Math.PI * t) ** 0.72;
+    const w = width * taper;
+    const nx = (-dy / len) * w;
+    const ny = (dx / len) * w;
+    left.push({ x: p.x + nx, y: p.y + ny });
+    right.push({ x: p.x - nx, y: p.y - ny });
+  }
 
   ctx.save();
-  ctx.lineJoin = "round";
-  ribbon(4.5, INK);
-  ribbon(0, core);
-  ctx.globalAlpha = 0.85;
-  ctx.strokeStyle = glow;
-  ctx.lineWidth = Math.max(2.5, width * 0.28);
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.22, tint);
+  grad.addColorStop(0.62, core);
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.beginPath();
+  ctx.moveTo(left[0]!.x, left[0]!.y);
+  for (const p of left) ctx.lineTo(p.x, p.y);
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i]!.x, right[i]!.y);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.globalAlpha = alpha * 0.85;
+  ctx.strokeStyle = core;
+  ctx.lineWidth = Math.max(1.4, width * 0.22);
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(from.x, from.y);
   ctx.quadraticCurveTo(ctrl.x, ctrl.y, to.x, to.y);
   ctx.stroke();
   ctx.restore();
-}
-
-function drawForearm(
-  ctx: CanvasRenderingContext2D,
-  from: Pt,
-  to: Pt,
-  skin: string,
-  shade: string,
-  width: number,
-): void {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(from.x + nx * width * 0.55, from.y + ny * width * 0.55);
-  ctx.lineTo(to.x + nx * width * 0.95, to.y + ny * width * 0.95);
-  ctx.lineTo(to.x - nx * width * 0.95, to.y - ny * width * 0.95);
-  ctx.lineTo(from.x - nx * width * 0.55, from.y - ny * width * 0.55);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.lineJoin = "round";
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(from.x + nx * width * 0.12, from.y + ny * width * 0.12);
-  ctx.lineTo(to.x + nx * width * 0.18, to.y + ny * width * 0.18);
-  ctx.strokeStyle = shade;
-  ctx.lineWidth = Math.max(3, width * 0.28);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawBoxingGlove(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  fill: string,
-  shade: string,
-  rot: number,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  ctx.fillStyle = shade;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 5;
-  roundGlove(ctx, r * 1.02, r * 0.86, r * 0.16);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = fill;
-  roundGlove(ctx, r * 0.92, r * 0.78, 0);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.62, r * 0.1, r * 0.3, r * 0.36, -0.7, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = shade;
-  ctx.fillRect(-r * 0.4, r * 0.48, r * 0.8, r * 0.3);
-  ctx.strokeRect(-r * 0.4, r * 0.48, r * 0.8, r * 0.3);
-
-  ctx.fillStyle = "rgba(255,255,255,0.62)";
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.16, -r * 0.28, r * 0.3, r * 0.16, -0.45, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function roundGlove(ctx: CanvasRenderingContext2D, rx: number, ry: number, oy: number): void {
-  ctx.beginPath();
-  ctx.ellipse(0, oy, rx, ry, -0.15, 0, Math.PI * 2);
 }
 
 function drawImpactBurst(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, heavy: boolean): void {
@@ -412,40 +317,36 @@ function drawClash(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.restore();
 }
 
-function drawWhiff(ctx: CanvasRenderingContext2D, x: number, y: number, tx: number, ty: number, color: string): void {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.7;
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(x + 8, y - 16 + i * 10);
-    ctx.lineTo(tx - 10, ty - 10 + i * 8);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawSpeedBurst(
+function drawWhiffArc(
   ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
+  from: Pt,
+  ctrl: Pt,
+  to: Pt,
   color: string,
 ): void {
   ctx.save();
-  ctx.strokeStyle = color;
   ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 3;
   ctx.lineCap = "round";
-  for (let i = 0; i < 6; i++) {
-    const t = 0.12 + i * 0.1;
-    ctx.beginPath();
-    ctx.moveTo(lerp(x0, x1, t) + 14, lerp(y0, y1, t) - 20 + i * 3);
-    ctx.lineTo(lerp(x0, x1, t) - 18, lerp(y0, y1, t) - 8 + i * 3);
-    ctx.stroke();
-  }
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.quadraticCurveTo(ctrl.x, ctrl.y, to.x + 18, to.y + 8);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.7)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(from.x + 6, from.y - 8);
+  ctx.quadraticCurveTo(ctrl.x + 8, ctrl.y - 6, to.x + 28, to.y);
+  ctx.stroke();
   ctx.restore();
+}
+
+function hexAlpha(hex: string, alpha: number): string {
+  const raw = hex.replace("#", "");
+  const n = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  const r = Number.parseInt(n.slice(0, 2), 16);
+  const g = Number.parseInt(n.slice(2, 4), 16);
+  const b = Number.parseInt(n.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
