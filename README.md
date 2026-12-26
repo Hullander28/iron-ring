@@ -15,9 +15,9 @@ Open the local URL. Phone touch, keyboard/mouse, and gamepad are supported.
 
 | Action | Phone | PC | Gamepad |
 |---|---|---|---|
-| Dodge left / right | Swipe or pads | A/D or arrows | Stick / D-pad |
-| Duck | Swipe down | S / Down | Down |
-| Block | Hold BLOCK | Hold Shift | LB |
-| Jab | Punch buttons or click | J/K or mouse | X/B |
-| Body blow | Swipe up or BODY | Down + J/K | Down + X/B |
-| KO Super | KO SUPER | Space / E | RB / Y |
+| Dodge left / right | D-pad Left / Right | A/D or arrows | Stick / D-pad |
+| Block head | D-pad Up | W / Up | Up or LB |
+| Block body | D-pad Down | S / Down | Down |
+| Jab | L / R | J/K or mouse | X/B |
+| Body blow | Hold Down + L/R | Down + J/K | Down + X/B |
+| KO Super | SUPER | Space / E | RB / Y |

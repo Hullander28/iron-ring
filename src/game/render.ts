@@ -7,6 +7,10 @@ import { scrapLook } from "../data/shop";
 import type { SaveData } from "../types";
 import type { CombatState } from "./combat";
 
+export function canvasDpr(): number {
+  return Math.min(2, window.devicePixelRatio || 1);
+}
+
 export function renderFight(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -31,13 +35,17 @@ export function renderFight(
     drawHazardMark(ctx, w * (0.42 + s.hazardX * 0.22), h * (view.portrait ? 0.7 : 0.8), t);
   }
 
-  const rivalH = h * (view.portrait ? 0.42 : view.compact ? 0.7 : 0.62);
-  const scrapH = h * (view.portrait ? 0.52 : view.compact ? 0.74 : 0.86);
+  const hudSafe = hudClearance(h, view.portrait, view.compact);
+  const bubbleRoom = view.portrait ? 80 : 0;
+  const rivalH = view.portrait
+    ? Math.min(h * 0.46, Math.max(h * 0.38, h - hudSafe - bubbleRoom - 78))
+    : h * (view.compact ? 0.62 : 0.62);
+  const scrapH = h * (view.portrait ? 0.5 : view.compact ? 0.52 : 0.86);
   const shift = s.rival.id === "zippy" || s.rival.id === "ruby" ? Math.sin(t * 3) * (view.portrait ? 14 : 26) : 0;
-  const rivalX = w * (view.portrait ? 0.64 : 0.66);
-  const rivalFeet = h * (view.portrait ? 0.68 : view.compact ? 0.9 : 0.86);
-  const scrapX = w * (view.portrait ? 0.3 : 0.26);
-  const scrapFeet = h * (view.portrait ? 1.02 : 1.06);
+  const rivalX = Math.min(w - rivalH * 0.28, Math.max(rivalH * 0.28, w * (view.portrait ? 0.64 : 0.66)));
+  const rivalFeet = view.portrait ? Math.min(h * 0.8, hudSafe + bubbleRoom + rivalH) : h * (view.compact ? 0.86 : 0.86);
+  const scrapX = w * (view.portrait ? 0.3 : view.compact ? 0.3 : 0.26);
+  const scrapFeet = h * (view.portrait ? 0.96 : view.compact ? 0.74 : 1.06);
 
   drawRivalSprite(
     ctx,
@@ -139,14 +147,16 @@ function drawSpeechBubble(
   const rivalHeadY = rivalFeet - rivalH;
   const hudSafe = hudClearance(h, portrait, compact);
   const roomLeft = Math.max(96, rivalLeft - 18);
-  const tw = Math.min(portrait ? 188 : compact ? 230 : 270, w * (portrait ? 0.48 : 0.34), roomLeft);
+  const tw = Math.min(portrait ? 168 : compact ? 230 : 270, w * (portrait ? 0.44 : 0.34), roomLeft);
   const bh = compact ? 46 : portrait ? 58 : 54;
   const bx = Math.max(8, rivalLeft - tw - 12);
   let by = hudSafe;
-  if (by + bh > rivalHeadY + rivalH * 0.22) {
+  if (portrait) {
+    by = Math.max(8, Math.min(hudSafe, rivalHeadY - bh - 10));
+  } else if (by + bh > rivalHeadY + rivalH * 0.22) {
     by = Math.max(hudSafe, rivalHeadY - bh - 8);
   }
-  if (bx + tw > rivalLeft - 6) {
+  if (!portrait && bx + tw > rivalLeft - 6) {
     by = Math.max(hudSafe, rivalHeadY - bh - 10);
   }
 
