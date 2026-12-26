@@ -1,5 +1,5 @@
 import { fighterSrc, getArt } from "../art";
-import { isHeavySwing, rivalSwingProgress, swingPathFor, type RivalOutcome } from "../game/anim";
+import { getUpRise, isHeavySwing, knockdownFall, rivalSwingProgress, swingPathFor, type RivalOutcome } from "../game/anim";
 import type { AttackDef, Pose, Rival } from "../types";
 import { starBurst } from "./primitives";
 
@@ -17,6 +17,8 @@ export function drawRivalSprite(
   attack: AttackDef | null,
   outcome: RivalOutcome | null = null,
   gassed = false,
+  portrait = false,
+  viewW = 0,
 ): void {
   const img = getArt(fighterSrc(rival.id));
   if (!img) return;
@@ -38,41 +40,61 @@ export function drawRivalSprite(
   let flash = 0;
 
   if (pose === "tell") {
-    const pull = Math.min(1, poseT * 6);
+    const pull = Math.min(1, poseT * 5.2);
     const side = attack?.side === "right" ? 1 : attack?.side === "left" ? -1 : 0;
     const low = attack?.height === "low";
-    dx += side * (12 + pull * 20) - 4;
-    dy += (low ? 16 : 8) + pull * (low ? 14 : 6);
-    rot = side * (0.16 + pull * 0.22) - 0.05;
-    sx = 0.9 - pull * 0.06;
-    sy = 1.08 + pull * 0.06;
+    dx += side * (16 + pull * 28) + 8 + pull * 10;
+    dy += (low ? 18 : 6) + pull * (low ? 18 : 10);
+    rot = side * (0.22 + pull * 0.3) + 0.08;
+    sx = 0.84 - pull * 0.08;
+    sy = 1.12 + pull * 0.1;
   } else if (pose === "attack") {
     const prog = rivalSwingProgress(poseT);
     const heavy = isHeavySwing(attack);
     const path = swingPathFor(attack);
     const lunge = prog.swing;
-    dx -= 16 + lunge * (heavy ? 46 : 34);
-    dy -= 10 + lunge * (path === "overhead" ? 26 : path === "body" || path === "uppercut" ? 8 : 16);
-    rot = (attack?.side === "right" ? -1 : 1) * (0.12 + lunge * 0.22);
-    if (outcome === "dodge" && prog.follow > 0) rot += 0.28 * prog.follow;
-    if (outcome === "block" && prog.follow > 0) dx += 10 * prog.follow;
-    sx = 1.12 + lunge * (heavy ? 0.28 : 0.2);
-    sy = 1.1 + lunge * (heavy ? 0.24 : 0.16);
+    const drop = portrait ? 1 : 0.25;
+    dx -= 22 + lunge * (heavy ? 72 : 58);
+    dy += (portrait ? 10 : -6) + lunge * (path === "overhead" ? 8 : path === "body" || path === "uppercut" ? 22 : 16) * drop;
+    rot = (attack?.side === "right" ? -1 : 1) * (0.18 + lunge * 0.34);
+    if (prog.follow > 0) {
+      dx += prog.follow * 28;
+      dy -= portrait ? prog.follow * 16 : prog.follow * 6;
+      rot *= 1 - prog.follow * 0.45;
+    }
+    if (outcome === "dodge" && prog.follow > 0) rot += 0.34 * prog.follow;
+    if (outcome === "block" && prog.follow > 0) dx += 16 * prog.follow;
+    sx = 1.16 + lunge * (heavy ? 0.34 : 0.26);
+    sy = 1.12 + lunge * (heavy ? 0.28 : 0.2);
   } else if (pose === "hit") {
-    dx += 22;
-    dy += 4;
-    rot = 0.16;
+    const snap = Math.min(1, poseT * 9);
+    dx += 28 + snap * 26;
+    dy += 6 + snap * 8;
+    rot = 0.2 + snap * 0.22;
+    sx = 1.08;
+    sy = 0.88;
     flash = 1;
-  } else if (pose === "stun" || pose === "dazed") {
+  } else if (pose === "stun") {
     dx += Math.sin(t * 16) * 7;
     rot = Math.sin(t * 14) * 0.08;
+  } else if (pose === "dazed") {
+    const rise = getUpRise(poseT);
+    if (rise < 1) {
+      dx += (1 - rise) * (portrait ? 22 : -28);
+      dy += (1 - rise) * 6;
+      rot = -(1 - rise) * (Math.PI / 2);
+    } else {
+      dx += Math.sin(t * 16) * 7;
+      rot = Math.sin(t * 14) * 0.08;
+    }
   } else if (pose === "knockdown") {
-    const tumble = Math.min(1, poseT * 3.2);
-    rot = tumble * 1.22;
-    dy += tumble * 18;
-    dx += tumble * 26;
+    const kd = knockdownFall(poseT);
+    dx -= kd.reel * 8;
+    dx += kd.fall * (portrait ? 22 : -28);
+    dy += kd.reel * 8 + kd.fall * 4;
+    rot = -kd.reel * 0.24 * (1 - kd.fall) - kd.fall * (Math.PI / 2);
     sx = 1.04;
-    sy = 0.92;
+    sy = 0.94;
   } else if (pose === "victory") {
     dy -= 10 + Math.abs(Math.sin(t * 6)) * 8;
   }
@@ -84,15 +106,25 @@ export function drawRivalSprite(
     rot += 0.06 + Math.sin(t * 7) * 0.03;
   }
 
-  drawGroundShadow(ctx, x + sideShift, feetY + 4, baseW * 0.38, pose === "knockdown" ? 10 : 14);
+  const laidAmt =
+    pose === "knockdown" ? knockdownFall(poseT).fall : pose === "dazed" ? 1 - getUpRise(poseT) : 0;
+  const laid = laidAmt > 0.02;
+  if (laid && viewW > 0) {
+    const half = Math.max(baseW, baseH) * 0.52;
+    dx = Math.max(half + 8, Math.min(viewW - half - 8, dx));
+  }
+
+  const shadowRx = laid ? baseW * 0.38 + laidAmt * (baseH * 0.58 - baseW * 0.38) : baseW * 0.38;
+  const shadowRy = laid ? 12 + laidAmt * 7 : 14;
+  drawGroundShadow(ctx, laid ? dx : x + sideShift, feetY + 3, shadowRx, shadowRy);
 
   if (pose === "attack") {
     const prog = rivalSwingProgress(poseT);
     drawRadialSpeedLines(ctx, dx, dy - baseH * 0.52, baseW, rival.look.accent, prog.swing);
     const trail = [
-      { ox: 22 + prog.swing * 16, oy: 6, a: 0.28 },
-      { ox: 40 + prog.swing * 22, oy: 12, a: 0.16 },
-      { ox: 58 + prog.swing * 26, oy: 18, a: 0.09 },
+      { ox: 28 + prog.swing * 22, oy: portrait ? 10 : 6, a: 0.34 },
+      { ox: 50 + prog.swing * 28, oy: portrait ? 18 : 12, a: 0.2 },
+      { ox: 72 + prog.swing * 32, oy: portrait ? 26 : 18, a: 0.11 },
     ];
     for (const g of trail) {
       ctx.save();
@@ -107,14 +139,30 @@ export function drawRivalSprite(
   }
   if (pose === "knockdown") drawDust(ctx, dx, feetY, t, poseT);
 
+  const halfExtentY = laid
+    ? Math.abs(baseW * 0.5 * sx * Math.sin(rot)) + Math.abs(baseH * 0.5 * sy * Math.cos(rot))
+    : baseH * 0.5;
+  const standCy = dy - baseH * 0.5;
+  // Standing art is inset from the sprite edge, so rest the torso on the mat.
+  const floorCy = feetY - halfExtentY + baseW * 0.2;
+  const laidCy = standCy + (floorCy - standCy) * laidAmt;
+  const bodyHalf = halfExtentY;
+
   ctx.save();
-  ctx.translate(dx, dy);
-  ctx.rotate(rot);
-  ctx.scale(sx, sy);
-  if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
-  else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
-  ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
-  ctx.filter = "none";
+  if (laid) {
+    ctx.translate(dx, laidCy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    ctx.drawImage(img, -baseW / 2, -baseH * 0.5, baseW, baseH);
+  } else {
+    ctx.translate(dx, dy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+    else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
+    ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
+    ctx.filter = "none";
+  }
   ctx.restore();
 
   if (pose === "tell" && attack && !attack.feint) {
@@ -136,8 +184,14 @@ export function drawRivalSprite(
     drawSweat(ctx, dx, dy - baseH * 0.78, t);
   }
 
-  if (pose === "stun" || pose === "dazed") {
+  if (pose === "stun" || (pose === "dazed" && getUpRise(poseT) >= 1)) {
     drawDazedStars(ctx, dx, dy - baseH - 8, t);
+  }
+  if (pose === "knockdown" && poseT > 0.42) {
+    drawDazedStars(ctx, dx - baseH * 0.28, laidCy - bodyHalf - 6, t);
+  }
+  if (pose === "dazed" && getUpRise(poseT) < 1) {
+    drawDazedStars(ctx, dx - baseH * 0.22, laidCy - bodyHalf - 4, t);
   }
 }
 
@@ -149,7 +203,7 @@ function drawGroundShadow(
   ry: number,
 ): void {
   ctx.save();
-  ctx.fillStyle = "rgba(8, 6, 12, 0.38)";
+  ctx.fillStyle = "rgba(8, 6, 12, 0.46)";
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -244,7 +298,7 @@ function drawDust(
   t: number,
   poseT: number,
 ): void {
-  const life = Math.max(0, 1 - poseT * 0.8);
+  const life = Math.max(0, 1 - Math.max(0, poseT - 0.32) * 0.65);
   if (life <= 0) return;
   ctx.save();
   ctx.globalAlpha = 0.55 * life;

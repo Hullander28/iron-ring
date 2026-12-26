@@ -69,7 +69,7 @@ export function drawScrapSwingFx(
 
   const body = kind === "body";
   const superHit = kind === "super";
-  const tip = scrapGloveTip(layout.scrapX, layout.scrapFeet, layout.scrapH, pose, poseT, t);
+  const tip = scrapGloveTip(layout.scrapX, layout.scrapFeet, layout.scrapH, pose, poseT, t, false, layout.portrait);
   if (!tip) return;
 
   const reach = prog.phase === "extend" ? easeOutCubic(prog.extend) : 1 - prog.follow * 0.65;
@@ -89,13 +89,13 @@ export function drawScrapSwingFx(
     tail,
     ctrl,
     tip,
-    layout.scrapH * (superHit ? 0.018 : 0.012),
+    layout.scrapH * (superHit ? 0.026 : 0.018),
     superHit ? "rgba(255, 168, 48, 0.42)" : "rgba(90, 230, 224, 0.32)",
     superHit ? "rgba(255, 244, 190, 0.78)" : "rgba(244, 255, 254, 0.74)",
     0.7 + reach * 0.22,
   );
 
-  if (prog.phase === "follow" && prog.follow < 0.55 && (connected || blocked)) {
+  if (prog.phase === "follow" && prog.follow < 0.82 && (connected || blocked)) {
     const ix = layout.rivalX + layout.shift - layout.rivalH * 0.08;
     const iy = layout.rivalFeet - layout.rivalH * (body ? 0.42 : 0.84);
     if (blocked) drawClash(ctx, ix, iy, layout.rivalH * 0.12, "#9ad8ff");
@@ -132,13 +132,13 @@ export function drawRivalSwingFx(
     tail,
     ctrl,
     tip,
-    layout.rivalH * (heavy ? 0.03 : 0.022),
+    layout.rivalH * (heavy ? 0.038 : 0.028),
     hexAlpha(rival.look.gloves, 0.32),
     "rgba(255,255,255,0.82)",
     0.62 + whip * 0.3,
   );
 
-  if (poseT >= 0.2 && outcome && outcome !== "pending") {
+  if (poseT >= 0.28 && outcome && outcome !== "pending") {
     if (outcome === "block") drawClash(ctx, aimed.x, aimed.y, layout.scrapH * 0.11, "#9ad8ff");
     else if (outcome === "hit") drawImpactBurst(ctx, aimed.x, aimed.y, layout.scrapH * 0.12, heavy);
     else drawWhiffArc(ctx, tail, ctrl, tip, rival.look.gloves);

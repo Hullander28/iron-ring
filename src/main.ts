@@ -279,11 +279,12 @@ function fightHtml(): string {
       </div>
     </div>
     <div class="ko-wrap">
-      <div class="ko-label">🔥 KO SUPER 🔥</div>
+      <div class="ko-label">COMBO SUPER</div>
+      <div class="combo-streak" id="combo-streak"></div>
       <div class="ko-meter" id="ko-meter"><i id="ko-fill"></i><b id="ko-max">MAX</b></div>
-      <div class="ko-state" id="ko-state">CHARGING</div>
+      <div class="ko-state" id="ko-state">LAND HITS TO FILL</div>
     </div>
-    <div class="hint">W/↑ Block Head · S/↓ Block Body<br/>A/D or ←/→ Dodge · J/K Punch · Space KO Super</div>
+    <div class="hint">W/↑ Block Head · S/↓ Block Body<br/>A/D or ←/→ Dodge · J/K Punch · Space Super</div>
     <div class="pad-dock">
       <div class="dpad" id="dpad" role="group" aria-label="D-pad">
         <div class="dpad-arm up"><b>▲</b><small>HEAD</small></div>
@@ -408,8 +409,8 @@ function controlsHtml(): string {
   return `<div class="shell menu">
     <button class="btn ghost" data-go="title">BACK</button>
     <h1 class="brand" style="font-size:48px">CONTROLS</h1>
-    <p>Phone: D-pad Left/Right dodge, Up blocks head, Down blocks body. Hold Down + L/R for a body blow. SUPER when the meter is full.</p>
-    <p>PC: W/↑ Block Head · S/↓ Block Body · A/D or ←/→ Dodge · J/K Punch · Space KO Super. Hold Down + J/K for a body blow.</p>
+    <p>Phone: D-pad Left/Right dodge, Up blocks head, Down blocks body. Hold Down + L/R for a body blow. SUPER when the combo meter is full.</p>
+    <p>PC: W/↑ Block Head · S/↓ Block Body · A/D or ←/→ Dodge · J/K Punch · Space Super. Hold Down + J/K for a body blow.</p>
     <p>Gamepad: D-pad / stick, Up head guard, Down body guard, X/B punch, RB/Y Super.</p>
     <img class="hero-art" src="./art/00_style_reference.jpg" alt="Style reference" />
   </div>`;
@@ -604,7 +605,11 @@ function paintHud(): void {
   btn?.classList.toggle("ready", fight.ko >= 100);
   if (btn) btn.textContent = fight.ko >= 100 ? "SUPER!" : "SUPER";
   const koState = document.querySelector("#ko-state");
-  if (koState) koState.textContent = fight.ko >= 100 ? "SUPER READY!" : "CHARGING";
+  if (koState) {
+    koState.textContent = fight.ko >= 100 ? "SUPER READY!" : fight.combo >= 2 ? `${fight.combo}x COMBO` : "LAND HITS TO FILL";
+  }
+  const streak = document.querySelector("#combo-streak");
+  if (streak) streak.textContent = fight.combo >= 2 ? `${fight.combo}x COMBO!` : fight.combo === 1 ? "1 HIT" : "";
   const zone = input.bodyHeld() ? "BODY" : "HEAD";
   document.querySelectorAll(".punch .zone").forEach((el) => {
     el.textContent = zone;

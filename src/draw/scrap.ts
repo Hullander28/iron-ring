@@ -1,12 +1,13 @@
 import { getArt, scrapSrc, type ScrapSprite } from "../art";
-import { scrapPoseKind, scrapSwingProgress } from "../game/anim";
+import { getUpRise, knockdownFall, scrapPoseKind, scrapSwingProgress } from "../game/anim";
 import type { GearLook, Pose } from "../types";
+import { starBurst } from "./primitives";
 
 export function scrapSpriteForPose(pose: Pose, poseT = 1): ScrapSprite {
   const kind = scrapPoseKind(pose);
   if (kind) {
     const prog = scrapSwingProgress(kind, poseT);
-    if (prog.phase === "windup") return "scrap_guard";
+    if (prog.phase === "windup" && prog.wind < 0.45) return "scrap_guard";
     if (kind === "jabL" || kind === "body") return "scrap_jab_l";
     if (kind === "jabR") return "scrap_jab_r";
     return "scrap_uppercut";
@@ -39,6 +40,7 @@ export function scrapDrawPose(
   poseT: number,
   t: number,
   gassed = false,
+  portrait = false,
 ): ScrapDrawPose | null {
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
   if (!img) return null;
@@ -82,39 +84,57 @@ export function scrapDrawPose(
     sy = 0.86;
     rot = 0.05;
   } else if (pose === "hit") {
-    dx -= 18;
-    dy += 10;
-    rot = -0.1;
-  } else if (pose === "knockdown" || pose === "dazed") {
-    rot = pose === "knockdown" ? -0.55 : Math.sin(t * 12) * 0.08;
-    dy += pose === "knockdown" ? 24 : 8;
+    const snap = Math.min(1, poseT * 10);
+    dx -= 28 + snap * 22;
+    dy += 8 + snap * 10;
+    rot = -0.16 - snap * 0.18;
+    sx = 1.06;
+    sy = 0.9;
+  } else if (pose === "knockdown") {
+    const kd = knockdownFall(poseT);
+    dx += kd.reel * 10 + kd.fall * (portrait ? 52 : 70);
+    dy += kd.reel * 10 - kd.fall * height * (portrait ? 0.28 : 0.22);
+    rot = kd.reel * 0.22 * (1 - kd.fall) + kd.fall * (Math.PI / 2) * 0.96;
+    sx = 1.02;
+    sy = 0.96;
+  } else if (pose === "dazed") {
+    const rise = getUpRise(poseT);
+    if (rise < 1) {
+      dx += (1 - rise) * (portrait ? 52 : 70);
+      dy -= (1 - rise) * height * (portrait ? 0.28 : 0.22);
+      rot = (1 - rise) * (Math.PI / 2) * 0.96;
+    } else {
+      rot = Math.sin(t * 12) * 0.08;
+      dy += 8;
+    }
   } else if (kind) {
     const prog = scrapSwingProgress(kind, poseT);
     const body = kind === "body";
     const superHit = kind === "super";
     const side = kind === "jabL" || kind === "body" ? -1 : 1;
+    const reachY = portrait ? 1.55 : 1;
     if (prog.phase === "windup") {
       const coil = prog.wind;
-      dx -= 10 + coil * 16;
-      dy += (body || superHit ? 10 : 4) + coil * (superHit ? 18 : body ? 14 : 6);
-      rot = side * (0.08 + coil * 0.1);
-      sx = 0.96;
-      sy = body || superHit ? 0.9 : 0.97;
+      dx -= 16 + coil * 28;
+      dy += (body || superHit ? 16 : 6) + coil * (superHit ? 26 : body ? 28 : 12);
+      rot = side * (0.14 + coil * 0.2);
+      sx = 0.9 - coil * 0.04;
+      sy = body || superHit ? 0.82 : 0.94;
     } else if (prog.phase === "extend") {
       const ext = prog.extend;
-      const lunge = 18 + ext * (superHit ? 46 : body ? 28 : 38);
+      const lunge = 28 + ext * (superHit ? 70 : body ? 42 : portrait ? 52 : 64);
       dx += lunge;
-      dy -= ext * (superHit ? 22 : body ? 2 : 10) - (body ? 16 : 0);
-      rot = side * (-0.04 - ext * 0.08);
-      sx = 1.04 + ext * 0.08;
-      sy = 1.02 + ext * (superHit ? 0.1 : 0.04);
+      dy -= ext * (superHit ? 36 : body ? 4 : 16) * reachY - (body ? 28 : 0);
+      rot = side * (-0.08 - ext * 0.16);
+      sx = 1.08 + ext * 0.14;
+      sy = 1.04 + ext * (superHit ? 0.16 : 0.08);
     } else {
       const back = prog.follow;
-      dx += (1 - back) * (superHit ? 42 : 32);
-      dy -= (1 - back) * (superHit ? 16 : 6) - (body ? (1 - back) * 12 : 0);
-      rot = side * -0.04 * (1 - back);
-      sx = 1.04 - back * 0.04;
-      sy = 1.03 - back * 0.03;
+      dx += (1 - back) * (superHit ? 70 : 52);
+      dy -= (1 - back) * (superHit ? 24 : 10) * reachY - (body ? (1 - back) * 22 : 0);
+      rot = side * -0.08 * (1 - back);
+      sx = 1.08 - back * 0.08;
+      sy = 1.05 - back * 0.05;
     }
   } else if (pose === "victory") {
     dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
@@ -138,8 +158,9 @@ export function scrapGloveTip(
   poseT: number,
   t: number,
   gassed = false,
+  portrait = false,
 ): { x: number; y: number } | null {
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed);
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait);
   if (!drawn) return null;
   const uv = GLOVE_UV[scrapSpriteForPose(pose, poseT)];
   const lx = -drawn.baseW * 0.42 + uv.u * drawn.baseW;
@@ -164,31 +185,39 @@ export function drawScrapSprite(
   t: number,
   gear: GearLook,
   gassed = false,
+  portrait = false,
+  viewW = 0,
 ): void {
-  const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed);
+  const laid = pose === "knockdown" || (pose === "dazed" && getUpRise(poseT) < 1);
+  const spritePose = laid ? "guard" : pose;
+  const img = getArt(scrapSrc(scrapSpriteForPose(spritePose, poseT)));
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait);
   if (!img || !drawn) return;
 
-  const { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
+  let { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
+  if (laid && viewW > 0) {
+    const half = Math.max(baseW, baseH) * 0.52;
+    dx = Math.max(half + 8, Math.min(viewW - half - 8, dx));
+  }
   const kind = scrapPoseKind(pose);
   let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
 
   if (kind) {
     const prog = scrapSwingProgress(kind, poseT);
-    if (prog.phase === "extend") {
-      const ext = prog.extend;
+    if (prog.phase === "extend" || (prog.phase === "follow" && prog.follow < 0.45)) {
+      const ext = prog.phase === "extend" ? prog.extend : 1;
       ghosts = [
-        { x: dx - 18 - ext * 12, y: dy + 4, rot: rot + 0.04, a: 0.32 },
-        { x: dx - 34 - ext * 16, y: dy + 8, rot: rot + 0.08, a: 0.18 },
-        { x: dx - 50 - ext * 18, y: dy + 12, rot: rot + 0.12, a: 0.1 },
+        { x: dx - 22 - ext * 18, y: dy + 4, rot: rot + 0.05, a: 0.38 },
+        { x: dx - 42 - ext * 22, y: dy + 10, rot: rot + 0.1, a: 0.22 },
+        { x: dx - 62 - ext * 24, y: dy + 16, rot: rot + 0.14, a: 0.12 },
       ];
     }
   }
 
-  drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");
+  if (!laid) drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");
 
   if (pose === "dodgeL" || pose === "dodgeR") drawSpeedLines(ctx, dx, dy - baseH * 0.5, pose === "dodgeL" ? -1 : 1);
-  if (pose === "super" && poseT > 0.07) drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
+  if (pose === "super" && poseT > 0.1) drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
 
   for (const g of ghosts) {
     ctx.save();
@@ -201,19 +230,58 @@ export function drawScrapSprite(
   }
 
   ctx.save();
-  ctx.translate(dx, dy);
-  ctx.rotate(rot);
-  ctx.scale(sx, sy);
-  if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
-  else if (gassed) ctx.filter = "saturate(0.62) brightness(0.9) hue-rotate(12deg)";
-  ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
-  ctx.filter = "none";
+  if (laid) {
+    const cx = dx;
+    const cy = dy - baseH * 0.38;
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    ctx.drawImage(img, -baseW * 0.42, -baseH * 0.62, baseW, baseH);
+  } else {
+    ctx.translate(dx, dy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+    if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
+    else if (gassed) ctx.filter = "saturate(0.62) brightness(0.9) hue-rotate(12deg)";
+    ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
+    ctx.filter = "none";
+  }
   ctx.restore();
+
+  if (pose === "knockdown") {
+    drawMatDust(ctx, dx, feetY, t, poseT);
+    if (poseT > 0.45) drawDizzyStars(ctx, dx + baseH * 0.28, dy - baseH * 0.42, t);
+  } else if (pose === "dazed") {
+    drawDizzyStars(ctx, dx, dy - baseH - 6, t);
+  }
 
   if (pose === "block" || pose === "blockLow") {
     drawShieldGlint(ctx, dx + baseW * 0.12, dy - baseH * (pose === "blockLow" ? 0.42 : 0.68), t, pose === "blockLow");
   }
-  drawGearEmblem(ctx, dx - baseW * 0.18, dy - baseH * 0.22, gear);
+  if (!laid) drawGearEmblem(ctx, dx - baseW * 0.18, dy - baseH * 0.22, gear);
+}
+
+function drawMatDust(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, poseT: number): void {
+  const life = Math.max(0, 1 - Math.max(0, poseT - 0.35) * 0.7);
+  if (life <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = 0.62 * life;
+  ctx.fillStyle = "#d8c8a0";
+  for (let i = 0; i < 7; i++) {
+    const px = x - 42 + i * 14 + Math.sin(t * 8 + i) * 5;
+    const py = y - 8 - (1 - life) * 18 - (i % 3) * 5;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 12 + i, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDizzyStars(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  for (let i = 0; i < 3; i++) {
+    const a = t * 5.2 + (i * Math.PI * 2) / 3;
+    starBurst(ctx, x + Math.cos(a) * 28, y + Math.sin(a) * 12, 10, i === 1 ? "#fff4c8" : "#ffe14a", 5);
+  }
 }
 
 function drawGearAura(
