@@ -268,9 +268,10 @@ function hurtRival(s: CombatState, _save: SaveData, dmg: number, superHit: boole
   if (s.rival.id === "moe" && !superHit) s.rival.tellMs = Math.max(700, s.rival.tellMs - 40);
   if (s.rival.id === "pip") s.heat = Math.max(0, s.heat - 1);
   const canKd = superHit || !s.rival.superOnlyKd;
-  if (canKd && (s.rivalHp <= 0 || (superHit && s.superWindow > 0))) {
+  const open = s.superWindow > 0 || s.rival.bout === 1;
+  if (canKd && (s.rivalHp <= 0 || (superHit && open))) {
     knockdown(s, "rival");
-  } else if (superHit && s.superWindow <= 0) {
+  } else if (superHit && !open) {
     addFloater(s, "TOO EARLY!", "#ff8a1f");
     s.rivalHp = Math.min(s.rivalMax, s.rivalHp + d * 0.5);
   }
@@ -572,9 +573,10 @@ export function updateCombat(s: CombatState, save: SaveData, dt: number, blockin
     if (s.rivalPose === "hit") s.rivalPose = "stun";
     else s.rivalPose = "idle";
   }
-  const stunTime = 0.55 + stunBonus(save) - (save.equipped.wraps === "mesh" ? 0 : 0);
+  const stunTime = 0.55 + stunBonus(save);
   if (s.rivalPose === "stun" && s.rivalPoseT > stunTime) s.rivalPose = "idle";
-  if (s.scrapPose === "dazed" && s.scrapPoseT > (save.equipped.wraps === "mesh" ? 0.45 : 0.7)) s.scrapPose = "guard";
+  const dazedTime = save.equipped.wraps === "mesh" ? 0.52 : 0.7;
+  if (s.scrapPose === "dazed" && s.scrapPoseT > dazedTime) s.scrapPose = "guard";
 
   if (s.clock <= 0) {
     endRound(s);

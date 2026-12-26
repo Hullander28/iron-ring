@@ -146,9 +146,9 @@ function render(): void {
 
 function titleHtml(): string {
   return `<div class="shell menu">
-    <p class="tag">DIRECTION 2 · BOLD CEL-SHADED CARTOON</p>
     <h1 class="brand">IRON RING</h1>
     <p class="tag">SCRAP THE UNDERDOG · 20 BOUTS · 4 CIRCUITS</p>
+    <p class="cash">RING CASH $${save.cash}</p>
     <div class="row">
       <button class="btn hot" data-go="circuits">ENTER THE RING</button>
       <button class="btn teal" data-go="shop">GYM SHOP</button>
@@ -162,7 +162,6 @@ function titleHtml(): string {
       <label class="toggle"><input type="checkbox" data-mute="music" ${save.muteMusic ? "checked" : ""}/> Mute Music</label>
       <label class="toggle"><input type="checkbox" data-practice ${save.practice ? "checked" : ""}/> Practice / Spar rematch</label>
     </div>
-    <p class="cash">RING CASH $${save.cash}</p>
   </div>`;
 }
 
@@ -216,20 +215,30 @@ function fightHtml(): string {
     <canvas id="ring"></canvas>
     <div class="hud">
       <div class="hud-card">
-        <div class="hud-name">SCRAP</div>
-        <div>THE UNDERDOG</div>
-        <div class="bar"><i id="hp-scrap"></i></div>
-        <div class="pips" id="stam"></div>
+        <img class="hud-face" src="/art/01_scrap.jpg" alt="" />
+        <div class="hud-copy">
+          <div class="hud-name">SCRAP</div>
+          <div class="hud-sub">THE UNDERDOG</div>
+          <div class="bar"><i id="hp-scrap"></i></div>
+          <div class="pips" id="stam"></div>
+        </div>
       </div>
       <div class="clock"><span id="round-label">ROUND 1</span><b id="clock">1:30</b><span>CHAMPIONSHIP BOUT</span></div>
       <div class="hud-card right">
-        <div class="hud-name">${r.short}</div>
-        <div class="hud-sub">${r.title.toUpperCase()}</div>
-        <div class="bar"><i id="hp-rival"></i></div>
-        <div class="pips right" id="kd"></div>
+        <div class="hud-copy">
+          <div class="hud-name">${r.short}</div>
+          <div class="hud-sub">${r.title.toUpperCase()}</div>
+          <div class="bar"><i id="hp-rival"></i></div>
+          <div class="pips right" id="kd"></div>
+        </div>
+        <img class="hud-face rival-face ${r.portrait ? "sheet-face" : "poster-face"}" src="${r.portrait ?? CIRCUITS[r.circuit - 1]!.poster}" alt="" />
       </div>
     </div>
-    <div class="ko-wrap"><div class="ko-meter" id="ko-meter"><i id="ko-fill"></i></div></div>
+    <div class="ko-wrap">
+      <div class="ko-label">KO SUPER</div>
+      <div class="ko-meter" id="ko-meter"><i id="ko-fill"></i></div>
+      <div class="ko-state" id="ko-state">CHARGING</div>
+    </div>
     <div class="hint">A/D dodge · S duck · Shift block · J/K jab · Down+J/K body · Space KO Super · Gamepad supported</div>
     <div class="touch">
       <button class="dodge" data-act="dodgeL">DODGE L</button>
@@ -518,6 +527,8 @@ function paintHud(): void {
   if (ko) ko.style.width = `${fight.ko}%`;
   meter?.classList.toggle("max", fight.ko >= 100);
   btn?.classList.toggle("ready", fight.ko >= 100);
+  const koState = document.querySelector("#ko-state");
+  if (koState) koState.textContent = fight.ko >= 100 ? "MAX" : "CHARGING";
   const stam = document.querySelector("#stam");
   if (stam) {
     stam.innerHTML = Array.from({ length: fight.staminaMax }, (_, i) => `<span class="pip ${i < fight!.stamina ? "on" : ""}"></span>`).join("");

@@ -20,7 +20,7 @@ export const SUPPLEMENTS: Supplement[] = [
 ];
 
 export const GEAR: GearItem[] = [
-  { id: "gym-tape", slot: "gloves", name: "Gym Tape Wraps", unlockBout: 0, cost: 0, perk: "Off-white starter wraps. Balanced baseline.", gloves: "#e8e0d0", gloveShade: "#c0b8a8" },
+  { id: "gym-tape", slot: "gloves", name: "Gym Tape Wraps", unlockBout: 0, cost: 0, perk: "Teal starter gloves. Balanced baseline.", gloves: "#1aa8a0", gloveShade: "#0e6e6a" },
   { id: "chrome", slot: "gloves", name: "Chrome Knuckles", unlockBout: 5, cost: 250, perk: "Counters break enemy guard 1 hit sooner.", gloves: "#c8d0d8", gloveShade: "#8a949e" },
   { id: "golds", slot: "gloves", name: "Flashlight Golds", unlockBout: 10, cost: 450, perk: "Rival feints show a faint gray flicker.", gloves: "#f0c84a", gloveShade: "#c49a20" },
   { id: "brass", slot: "gloves", name: "Clockwork Brass", unlockBout: 15, cost: 650, perk: "Perfect counters in combos fill KO +15% faster.", gloves: "#c9a227", gloveShade: "#8a6e12" },

@@ -33,11 +33,11 @@ export class Input {
   }
 
   beginFrame(): void {
-    this.pollPad();
-    const down = this.keys.has("s") || this.keys.has("arrowdown");
-    const block = this.keys.has("shift") || this.blockHeld;
     this.held.delete("block");
     this.held.delete("blockLow");
+    this.pollPad();
+    const down = this.keys.has("s") || this.keys.has("arrowdown") || this.padDown;
+    const block = this.keys.has("shift") || this.blockHeld || this.padBlock;
     if (block) this.held.add(down ? "blockLow" : "block");
   }
 
@@ -100,11 +100,17 @@ export class Input {
   }
 
   private padPrev: boolean[] = [];
+  private padBlock = false;
+  private padDown = false;
 
   private pollPad(): void {
     const pads = navigator.getGamepads?.() ?? [];
     const p = pads[0];
-    if (!p) return;
+    if (!p) {
+      this.padBlock = false;
+      this.padDown = false;
+      return;
+    }
     const btn = (i: number) => !!p.buttons[i]?.pressed;
     const edge = (i: number, a: Action) => {
       const now = btn(i);
@@ -122,7 +128,8 @@ export class Input {
     this.padPrev[14] = left;
     this.padPrev[15] = right;
     this.padPrev[13] = down;
-    if (btn(4)) this.held.add(down ? "blockLow" : "block");
+    this.padBlock = btn(4);
+    this.padDown = down;
     edge(2, down ? "body" : "jabL");
     edge(1, down ? "body" : "jabR");
     edge(5, "super");
