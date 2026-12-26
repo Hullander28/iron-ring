@@ -5,18 +5,18 @@ export const TRAIN_COST = [150, 300, 500, 750, 1050];
 export const TRAIN_STATIONS: { key: TrainKey; name: string; blurb: string }[] = [
   { key: "power", name: "Heavy Bag", blurb: "Punch Power · up to +40% damage, guard break sooner at Tier 3+" },
   { key: "footwork", name: "Speed Bag & Jump Rope", blurb: "Footwork · wider perfect-dodge window and faster recovery" },
-  { key: "stamina", name: "Sparring Guard", blurb: "Stamina & Block · more pips, less chip, faster recovery" },
+  { key: "stamina", name: "Sparring Guard", blurb: "Cardio & Block · bigger cardio tank, less chip, faster recovery" },
   { key: "mitt", name: "Mitt Work", blurb: "Counter Edge · up to +50% counter damage and longer stun" },
   { key: "ko", name: "KO Conditioning", blurb: "KO Surge · faster meter fill and harder Super uppercut" },
 ];
 
 export const SUPPLEMENTS: Supplement[] = [
-  { id: "electro", name: "Electrolyte Blitz", cost: 60, corner: false, blurb: "+30% faster stamina regen for the bout." },
+  { id: "electro", name: "Electrolyte Blitz", cost: 60, corner: false, blurb: "+30% faster cardio regen for the bout." },
   { id: "chin", name: "Iron Chin Chew", cost: 80, corner: false, blurb: "First 3 hits taken deal 40% less damage." },
   { id: "focus", name: "Focus Drops", cost: 90, corner: false, blurb: "Tells glow brighter and linger +0.12s." },
   { id: "adrenaline", name: "Adrenaline Shot", cost: 110, corner: false, blurb: "Start Round 1 and after knockdowns with 35% KO meter." },
-  { id: "tonic", name: "Recovery Tonic", cost: 100, corner: true, blurb: "Corner: restore +35% health and clear fatigue." },
-  { id: "salts", name: "Smelling Salts", cost: 120, corner: true, blurb: "Corner: refill stamina and +20% next-round counter damage." },
+  { id: "tonic", name: "Recovery Tonic", cost: 100, corner: true, blurb: "Corner: restore +35% health and refill cardio." },
+  { id: "salts", name: "Smelling Salts", cost: 120, corner: true, blurb: "Corner: refill cardio and +20% next-round counter damage." },
 ];
 
 export const GEAR: GearItem[] = [
@@ -31,13 +31,13 @@ export const GEAR: GearItem[] = [
   { id: "neon-laces", slot: "boots", name: "Neon Pulse Laces", unlockBout: 13, cost: 420, perk: "Perfect dodges grant a small bonus chunk of KO meter.", boots: "#ff4fd8" },
   { id: "shadow-boots", slot: "boots", name: "Shadow-Step Boots", unlockBout: 18, cost: 700, perk: "First dodge of every round counts as a Perfect Dodge.", boots: "#3a3050" },
   { id: "teal-kit", slot: "attire", name: "Teal Underdog Kit", unlockBout: 0, cost: 0, perk: "Classic Scrap bandana & teal trunks.", trunks: "#1a6a68", bandana: "#1ec8c0", tank: "#1a6a68" },
-  { id: "harbor", slot: "attire", name: "Harbor Denim Trunks", unlockBout: 6, cost: 220, perk: "Blocking heavy hits costs 15% less stamina.", trunks: "#2e4a78", bandana: "#1ec8c0", tank: "#1a6a68" },
+  { id: "harbor", slot: "attire", name: "Harbor Denim Trunks", unlockBout: 6, cost: 220, perk: "Blocking heavy hits costs 15% less cardio.", trunks: "#2e4a78", bandana: "#1ec8c0", tank: "#1a6a68" },
   { id: "velvet", slot: "attire", name: "Velvet Showstopper Robe", unlockBout: 10, cost: 380, perk: "+15% bonus Ring Cash on every bout win.", trunks: "#6b2d8b", bandana: "#f0c84a", tank: "#4a1a68" },
   { id: "iron-band", slot: "attire", name: "Iron-Weave Bandana", unlockBout: 16, cost: 620, perk: "Once per bout, survive a KO blow at 1 HP with KO meter.", trunks: "#3a3030", bandana: "#8a8e96", tank: "#2a2a2e" },
   { id: "cotton", slot: "wraps", name: "Basic Cotton Wraps", unlockBout: 0, cost: 0, perk: "Baseline hand protection.", wraps: "#e8e0d0" },
   { id: "mesh", slot: "wraps", name: "Steel-Mesh Mouthguard", unlockBout: 4, cost: 200, perk: "Dazed/stun recovery 25% faster.", wraps: "#8a949e" },
-  { id: "coach-tape", slot: "wraps", name: "Coach's Tape", unlockBout: 9, cost: 340, perk: "Body blows drain blocking rivals +20% more stamina.", wraps: "#f0c84a" },
-  { id: "gold-guard", slot: "wraps", name: "Championship Gold Guard", unlockBout: 17, cost: 650, perk: "Start every round with +1 temporary stamina pip.", wraps: "#f0c84a" },
+  { id: "coach-tape", slot: "wraps", name: "Coach's Tape", unlockBout: 9, cost: 340, perk: "Body blows drain rival cardio harder, +20% vs a guarding rival.", wraps: "#f0c84a" },
+  { id: "gold-guard", slot: "wraps", name: "Championship Gold Guard", unlockBout: 17, cost: 650, perk: "Start every round with a bonus chunk of cardio.", wraps: "#f0c84a" },
 ];
 
 export const STARTER_OWNED = ["gym-tape", "sneakers", "teal-kit", "cotton"];

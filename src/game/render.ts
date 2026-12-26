@@ -1,6 +1,7 @@
 import { fighterSrc, getArt } from "../art";
 import { comicText, starBurst } from "../draw/primitives";
 import { arenaView, drawArena, drawHazardMark, drawSpotlightPulse, drawVignette } from "../draw/rings";
+import { drawGassedFx } from "../draw/gassed";
 import { drawRivalSprite } from "../draw/rivals";
 import { drawScrapSprite } from "../draw/scrap";
 import { drawGuardSheen, drawRivalSwingFx, drawScrapSwingFx, type FightLayout } from "../draw/swings";
@@ -75,6 +76,7 @@ export function renderFight(
     shift,
     s.attack,
     s.rivalOutcome,
+    s.rivalGassed,
   );
 
   if (s.activeSupps.includes("focus") && s.rivalPose === "tell") {
@@ -83,7 +85,14 @@ export function renderFight(
     ctx.strokeRect(rivalX - rivalH * 0.28, rivalFeet - rivalH * 1.02, rivalH * 0.56, rivalH * 1.04);
   }
 
-  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save));
+  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save), s.scrapGassed);
+
+  if (s.scrapGassed && s.scrapPose !== "knockdown") {
+    drawGassedFx(ctx, scrapX, scrapFeet, scrapH, t, "GASSED!", "#ff8a1f");
+  }
+  if (s.rivalGassed && s.rivalPose !== "knockdown") {
+    drawGassedFx(ctx, rivalX + shift, rivalFeet, rivalH, t, "TIRED!", "#9ad8ff");
+  }
 
   const scrapKind = scrapPoseKind(s.scrapPose);
   if (scrapKind && s.scrapSwing) {

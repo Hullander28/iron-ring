@@ -43,7 +43,7 @@ export function writeSave(save: SaveData): void {
 
 export function maxStamina(save: SaveData): number {
   const t = save.training.stamina;
-  return 6 + (t >= 2 ? 1 : 0) + (t >= 4 ? 1 : 0) + (t >= 5 ? 1 : 0);
+  return 100 + t * 8;
 }
 
 export function powerMul(save: SaveData): number {

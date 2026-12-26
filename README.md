@@ -21,3 +21,5 @@ Open the local URL. Phone touch, keyboard/mouse, and gamepad are supported.
 | Jab | L / R | J/K or mouse | X/B |
 | Body blow | Hold Down + L/R | Down + J/K | Down + X/B |
 | KO Super | SUPER | Space / E | RB / Y |
+
+Cardio bars sit under each fighter's HP. Punches, dodges, and body work drain cardio. At 0 the fighter is gassed and cannot swing until cardio recovers. Body blows sap the opponent's cardio.

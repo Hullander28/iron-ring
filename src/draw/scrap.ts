@@ -38,6 +38,7 @@ export function scrapDrawPose(
   pose: Pose,
   poseT: number,
   t: number,
+  gassed = false,
 ): ScrapDrawPose | null {
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
   if (!img) return null;
@@ -45,7 +46,7 @@ export function scrapDrawPose(
   const baseH = height;
   const baseW = baseH * aspect;
   const idle = pose === "idle" || pose === "guard";
-  const bounce = idle ? Math.sin(t * 7) * 5 : 0;
+  const bounce = idle ? Math.sin(t * (gassed ? 11 : 7)) * (gassed ? 10 : 5) : 0;
   const kind = scrapPoseKind(pose);
 
   let dx = x;
@@ -119,6 +120,13 @@ export function scrapDrawPose(
     dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
   }
 
+  if (gassed && pose !== "knockdown" && pose !== "victory") {
+    dy += 10 + Math.sin(t * 11) * 5;
+    sy *= 0.94 + Math.sin(t * 11) * 0.04;
+    sx *= 1.03;
+    rot += Math.sin(t * 8) * 0.03;
+  }
+
   return { dx, dy, rot, sx, sy, baseW, baseH };
 }
 
@@ -129,8 +137,9 @@ export function scrapGloveTip(
   pose: Pose,
   poseT: number,
   t: number,
+  gassed = false,
 ): { x: number; y: number } | null {
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t);
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed);
   if (!drawn) return null;
   const uv = GLOVE_UV[scrapSpriteForPose(pose, poseT)];
   const lx = -drawn.baseW * 0.42 + uv.u * drawn.baseW;
@@ -154,9 +163,10 @@ export function drawScrapSprite(
   poseT: number,
   t: number,
   gear: GearLook,
+  gassed = false,
 ): void {
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t);
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed);
   if (!img || !drawn) return;
 
   const { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
@@ -195,6 +205,7 @@ export function drawScrapSprite(
   ctx.rotate(rot);
   ctx.scale(sx, sy);
   if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
+  else if (gassed) ctx.filter = "saturate(0.62) brightness(0.9) hue-rotate(12deg)";
   ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
   ctx.filter = "none";
   ctx.restore();

@@ -16,6 +16,7 @@ export function drawRivalSprite(
   sideShift: number,
   attack: AttackDef | null,
   outcome: RivalOutcome | null = null,
+  gassed = false,
 ): void {
   const img = getArt(fighterSrc(rival.id));
   if (!img) return;
@@ -25,9 +26,9 @@ export function drawRivalSprite(
   const baseW = baseH * aspect;
   const bounceHz = rival.id === "zippy" || rival.id === "ruby" ? 10.5 : 5.6;
   const idle = pose === "idle" || pose === "guard";
-  const bounce = idle ? Math.sin(t * bounceHz) * (rival.id === "zippy" ? 10 : 5) : 0;
-  const breath = idle ? 1 + Math.sin(t * 3.4) * 0.025 : 1;
-  const squash = idle ? 1 - Math.sin(t * 3.4) * 0.03 : 1;
+  const bounce = idle ? Math.sin(t * (gassed ? 11 : bounceHz)) * (gassed ? 11 : rival.id === "zippy" ? 10 : 5) : 0;
+  const breath = idle ? 1 + Math.sin(t * (gassed ? 9 : 3.4)) * (gassed ? 0.05 : 0.025) : 1;
+  const squash = idle ? 1 - Math.sin(t * (gassed ? 9 : 3.4)) * (gassed ? 0.06 : 0.03) : 1;
 
   let dx = x + sideShift;
   let dy = feetY + bounce;
@@ -76,6 +77,13 @@ export function drawRivalSprite(
     dy -= 10 + Math.abs(Math.sin(t * 6)) * 8;
   }
 
+  if (gassed && pose !== "knockdown" && pose !== "victory") {
+    dy += 12 + Math.sin(t * 10) * 6;
+    sy *= 0.93;
+    sx *= 1.04;
+    rot += 0.06 + Math.sin(t * 7) * 0.03;
+  }
+
   drawGroundShadow(ctx, x + sideShift, feetY + 4, baseW * 0.38, pose === "knockdown" ? 10 : 14);
 
   if (pose === "attack") {
@@ -104,6 +112,7 @@ export function drawRivalSprite(
   ctx.rotate(rot);
   ctx.scale(sx, sy);
   if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+  else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
   ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
   ctx.filter = "none";
   ctx.restore();
