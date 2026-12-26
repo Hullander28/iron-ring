@@ -430,6 +430,21 @@ function hurtScrap(s: CombatState, save: SaveData, dmg: number): void {
   if (s.scrapHp <= 0) knockdown(s, "scrap");
 }
 
+function resumeRivalAfterStun(s: CombatState): void {
+  if (s.attack && !s.rivalResolved) {
+    s.rivalPose = "tell";
+    s.rivalPoseT = 0;
+    s.tellFlash = Math.max(s.tellFlash, 0.7);
+    return;
+  }
+  if (s.attack && s.rivalResolved) {
+    s.rivalPose = "attack";
+    s.rivalPoseT = 0;
+    return;
+  }
+  s.rivalPose = "idle";
+}
+
 function hurtRival(s: CombatState, _save: SaveData, dmg: number, superHit: boolean): void {
   let d = dmg;
   if (s.rival.superOnlyKd && !superHit) d = Math.min(d, Math.max(0, s.rivalHp - 1));
@@ -908,13 +923,17 @@ export function updateCombat(
     s.rivalPose = "stun";
   }
   const stunTime = 0.55 + stunBonus(save);
-  if (s.rivalPose === "stun" && s.rivalPoseT > stunTime) s.rivalPose = "idle";
+  if (s.rivalPose === "stun" && s.rivalPoseT > stunTime) resumeRivalAfterStun(s);
   const dazedTime = save.equipped.wraps === "mesh" ? 0.52 : 0.7;
   if (s.scrapPose === "dazed" && s.scrapPoseT > dazedTime) s.scrapPose = "guard";
 
   if (s.clock <= 0) {
     endRound(s);
     return;
+  }
+
+  if (s.attack && (s.rivalPose === "idle" || s.rivalPose === "guard")) {
+    resumeRivalAfterStun(s);
   }
 
   if (s.rival.id === "shen" && !s.attack && (s.rivalPose === "idle" || s.rivalPose === "guard")) {
@@ -950,6 +969,9 @@ export function updateCombat(
   }
 
   s.attackT -= dt;
+  if ((s.rivalPose === "hit" || s.rivalPose === "stun") && s.attackT <= 0 && !s.rivalResolved) {
+    s.attackT = 0;
+  }
   if (s.rivalPose === "tell" && s.attackT <= 0) {
     if (s.attack.feint) {
       addFloater(s, "FAKE!", "#c8c8c8", 0.55, 0.3);
