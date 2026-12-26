@@ -16,6 +16,7 @@ import {
   type CombatState,
 } from "./game/combat";
 import { cardioRatio } from "./game/cardio";
+import { difficultyCurve } from "./game/ai";
 import { Input } from "./input";
 import { loadSave, writeSave } from "./save";
 import type { GearSlot, SaveData, Screen, TrainKey } from "./types";
@@ -668,6 +669,7 @@ declare global {
       pauseFight: (paused?: boolean) => void;
       poseFight: (patch: Partial<CombatState>) => CombatState | null;
       setCardio: (who: "scrap" | "rival", value: number) => CombatState | null;
+      curve: () => ReturnType<typeof difficultyCurve>;
     };
   }
 }
@@ -718,6 +720,7 @@ window.IronRing = {
     }
     return fight;
   },
+  curve: () => difficultyCurve(),
 };
 
 void preloadAllGameplayArt();

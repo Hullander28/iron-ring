@@ -22,4 +22,4 @@ Open the local URL. Phone touch, keyboard/mouse, and gamepad are supported.
 | Body blow | Hold Down + L/R | Down + J/K | Down + X/B |
 | KO Super | SUPER | Space / E | RB / Y |
 
-Cardio bars sit under each fighter's HP. Punches, dodges, and body work drain cardio. At 0 the fighter is gassed and cannot swing until cardio recovers. Body blows sap the opponent's cardio.
+Cardio bars sit under each fighter's HP. Punches, dodges, and body work drain cardio. Cardio recovers as soon as a fighter stops punching, including while idle or holding Up/Down guard (guard recovers a bit slower). Absorbing a hit pauses recovery only for that brief hit. At 0 the fighter is gassed and cannot swing until cardio recovers to about 28%. Body blows sap the opponent's cardio. Rival fight-back cadence, mix-ups, and pressure climb steadily from Benny through Magnus.

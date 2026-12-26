@@ -23,7 +23,6 @@ import {
 } from "./anim";
 import {
   BODY_COST,
-  CARDIO_LOCK,
   DODGE_COST,
   JAB_COST,
   SUPER_COST,
@@ -32,11 +31,23 @@ import {
   bodySapAmount,
   recoverThreshold,
   rivalAttackCost,
+  rivalCanRegen,
   rivalMaxCardio,
   rivalRegenRate,
+  scrapCanRegen,
   scrapMaxCardio,
   scrapRegenRate,
 } from "./cardio";
+import {
+  comboTellScale,
+  pickWeightedAttack,
+  punishIdle,
+  restGap,
+  rivalPace,
+  shouldCombo,
+  shouldCounter,
+  shouldGuard,
+} from "./ai";
 
 export type ActionResult = "ok" | "gassed" | "ignored";
 
@@ -99,6 +110,10 @@ export interface CombatState {
   scrapKd: number;
   rivalKd: number;
   idleT: number;
+  rivalGuardT: number;
+  scrapPunchStreak: number;
+  scrapPunchIdleT: number;
+  lastAttackHeight: AttackDef["height"] | null;
   tutorial: string;
   trash: string;
   trashT: number;
@@ -172,7 +187,11 @@ export function createFight(bout: number, save: SaveData, practice: boolean, sup
     kdWho: null,
     scrapKd: 0,
     rivalKd: 0,
-    idleT: 1.1,
+    idleT: rivalPace(rival).openIdle,
+    rivalGuardT: 0,
+    scrapPunchStreak: 0,
+    scrapPunchIdleT: 0,
+    lastAttackHeight: null,
     tutorial: bout === 1 ? "WATCH THE TELL!" : "",
     trash: rival.trash[0] ?? "",
     trashT: 2.4,
@@ -234,14 +253,20 @@ function pickAttack(s: CombatState): AttackDef {
     const flurry = list.find((a) => a.kind === "flurry");
     if (flurry && Math.random() < 0.55) return { ...flurry, hits: Math.min(5, 3 + s.heat) };
   }
-  return list[Math.floor(Math.random() * list.length)]!;
+  if (s.scrapGassed || s.scrapPunchStreak >= 3) {
+    const punish = list.find((a) => !a.feint && (a.height === "low" || a.kind === "hook" || a.kind === "haymaker"));
+    if (punish && Math.random() < 0.55 + rivalPace(s.rival).counterChance * 0.3) return punish;
+  }
+  return pickWeightedAttack(list, s.rival, s.lastAttackHeight);
 }
 
 function startTell(s: CombatState, save: SaveData): void {
   s.attack = pickAttack(s);
+  s.lastAttackHeight = s.attack.height;
+  s.rivalGuardT = 0;
   s.tellDur = tellDuration(s, save) * (s.attack.tellScale ?? 1);
   s.attackT = s.tellDur;
-  s.hitsLeft = s.attack.hits ?? 1;
+  s.hitsLeft = comboHits(s);
   s.defended = false;
   s.perfect = false;
   s.rivalPose = "tell";
@@ -282,22 +307,26 @@ function gasRival(s: CombatState): void {
     s.attack = null;
     s.rivalPose = "idle";
     s.tellFlash = 0;
-    s.idleT = 0.9;
+    s.idleT = rivalPace(s.rival).openIdle;
   }
 }
 
 function drainScrapCardio(s: CombatState, amt: number): void {
   if (amt <= 0 || s.scrapGassed) return;
   s.stamina = Math.max(0, s.stamina - amt);
-  s.scrapCardioLock = CARDIO_LOCK;
+  s.scrapCardioLock = 0;
   if (s.stamina <= 0) gasScrap(s);
 }
 
 function drainRivalCardio(s: CombatState, amt: number): void {
   if (amt <= 0 || s.rivalGassed) return;
   s.rivalStamina = Math.max(0, s.rivalStamina - amt);
-  s.rivalCardioLock = CARDIO_LOCK;
+  s.rivalCardioLock = 0;
   if (s.rivalStamina <= 0) gasRival(s);
+}
+
+function scrapPunching(s: CombatState): boolean {
+  return scrapPoseKind(s.scrapPose) !== null;
 }
 
 function tickCardio(s: CombatState, save: SaveData, dt: number, blocking: boolean): void {
@@ -305,13 +334,16 @@ function tickCardio(s: CombatState, save: SaveData, dt: number, blocking: boolea
   s.rivalCardioLock = Math.max(0, s.rivalCardioLock - dt);
   s.gassedDenyT = Math.max(0, s.gassedDenyT - dt);
 
-  if (s.scrapCardioLock <= 0) {
-    s.stamina = Math.min(s.staminaMax, s.stamina + dt * scrapRegenRate(save, blocking, s.activeSupps));
+  if (scrapCanRegen(scrapPunching(s), s.scrapPose === "hit")) {
+    s.stamina = Math.min(
+      s.staminaMax,
+      s.stamina + dt * scrapRegenRate(save, blocking, s.activeSupps, s.scrapGassed),
+    );
   }
 
-  const rivalBusy = s.rivalPose === "tell" || s.rivalPose === "attack";
-  if (!rivalBusy && s.rivalCardioLock <= 0) {
-    s.rivalStamina = Math.min(s.rivalStaminaMax, s.rivalStamina + dt * rivalRegenRate(s.rival));
+  if (rivalCanRegen(s.rivalPose)) {
+    const tiredMul = s.rivalGassed ? 1.15 : 1;
+    s.rivalStamina = Math.min(s.rivalStaminaMax, s.rivalStamina + dt * rivalRegenRate(s.rival) * tiredMul);
   }
 
   if (s.scrapGassed && s.stamina >= recoverThreshold(s.staminaMax)) {
@@ -320,9 +352,36 @@ function tickCardio(s: CombatState, save: SaveData, dt: number, blocking: boolea
   }
   if (s.rivalGassed && s.rivalStamina >= recoverThreshold(s.rivalStaminaMax)) {
     s.rivalGassed = false;
-    s.idleT = Math.min(s.idleT, 0.35);
+    s.idleT = Math.min(s.idleT, punishIdle(s.rival));
   }
 }
+
+function comboHits(s: CombatState): number {
+  const base = s.attack?.hits ?? 1;
+  if (s.attack?.feint) return 1;
+  if (base > 1) {
+    const extra = s.rival.circuit >= 4 ? 1 : s.rival.circuit >= 3 && Math.random() < 0.45 ? 1 : 0;
+    return Math.min(5, base + extra);
+  }
+  if (s.rival.circuit >= 2 && Math.random() < rivalPace(s.rival).comboChance * 0.55) return 2;
+  if (s.rival.circuit >= 3 && Math.random() < rivalPace(s.rival).comboChance * 0.35) return 3;
+  return 1;
+}
+
+function maybeRivalGuard(s: CombatState): void {
+  if (s.attack || s.rivalGassed) return;
+  if (s.rivalPose !== "idle" && s.rivalPose !== "guard") return;
+  if (s.rival.id === "moe" || s.rival.id === "shen") {
+    s.rivalPose = "guard";
+    s.rivalGuardT = Math.max(s.rivalGuardT, 0.4);
+    return;
+  }
+  if (shouldGuard(s.rival, s.scrapPunchStreak)) {
+    s.rivalPose = "guard";
+    s.rivalGuardT = 0.38 + rivalPace(s.rival).guardChance * 0.28;
+  }
+}
+
 
 export function refillScrapCardio(s: CombatState): void {
   s.stamina = s.staminaMax;
@@ -438,7 +497,7 @@ function getUp(s: CombatState, _save: SaveData): void {
   }
   s.phase = "fight";
   s.kdWho = null;
-  s.idleT = 0.8;
+  s.idleT = restGap(s.rival, false);
   s.message = "";
 }
 
@@ -485,7 +544,11 @@ export function startRound(s: CombatState, save: SaveData): void {
   s.gassedDenyT = 0;
   s.scrapPose = "guard";
   s.rivalPose = "idle";
-  s.idleT = 0.9;
+  s.idleT = rivalPace(s.rival).openIdle;
+  s.rivalGuardT = 0;
+  s.scrapPunchStreak = 0;
+  s.scrapPunchIdleT = 0;
+  s.lastAttackHeight = null;
   s.message = `ROUND ${s.round}`;
   s.attack = null;
   s.scrapSwing = null;
@@ -498,7 +561,7 @@ export function startRound(s: CombatState, save: SaveData): void {
 export function beginFight(s: CombatState): void {
   s.phase = "fight";
   s.message = "FIGHT!";
-  s.idleT = 0.7;
+  s.idleT = rivalPace(s.rival).openIdle;
 }
 
 function defendOk(s: CombatState, _save: SaveData, action: Action): boolean {
@@ -603,7 +666,10 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): Ac
     s.scrapPose = "super";
     s.scrapPoseT = 0;
     s.scrapSwing = { kind: "super", resolved: false, connected: false, blocked: false };
+    s.scrapPunchStreak += 1;
+    s.scrapPunchIdleT = 0;
     drainScrapCardio(s, SUPER_COST);
+    maybeRivalGuard(s);
     return "ok";
   }
 
@@ -617,6 +683,9 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): Ac
       connected: false,
       blocked: false,
     };
+    s.scrapPunchStreak += 1;
+    s.scrapPunchIdleT = 0;
+    maybeRivalGuard(s);
     return "ok";
   }
   return "ok";
@@ -658,6 +727,11 @@ function resolveScrapSwing(s: CombatState, save: SaveData): void {
     addFloater(s, "IRON WALL!", "#8a8e96");
     return;
   }
+  if (s.rivalPose === "guard" && action !== "body" && !countering) {
+    swing.blocked = true;
+    addFloater(s, "GUARD!", "#c8d0d8");
+    return;
+  }
   let dmg = (action === "body" ? 9 : 7) * powerMul(save);
   if (countering) {
     dmg *= 1.55 * counterMul(save);
@@ -672,6 +746,9 @@ function resolveScrapSwing(s: CombatState, save: SaveData): void {
   } else {
     dmg *= 0.45;
     addFloater(s, "PAT", "#f4f4f4");
+    if (!s.rivalGassed && shouldCounter(s.rival, s.scrapGassed)) {
+      s.idleT = Math.min(s.idleT, punishIdle(s.rival));
+    }
   }
   if (action === "body" && save.equipped.wraps === "coach-tape") dmg *= 1.1;
   if (save.training.power >= 3 && (s.rival.id === "moe" || s.rival.id === "grimm")) dmg *= 1.15;
@@ -748,6 +825,7 @@ export function updateCombat(
   const guardBody = blockLow;
   if (s.hitstop > 0) {
     s.hitstop -= dt;
+    if (s.phase === "fight") tickCardio(s, save, dt, guardHead || guardBody);
     return;
   }
   s.shake = Math.max(0, s.shake - dt * 28);
@@ -802,6 +880,15 @@ export function updateCombat(
 
   s.clock -= dt;
   tickCardio(s, save, dt, guardHead || guardBody);
+  s.scrapPunchIdleT += dt;
+  if (s.scrapPunchIdleT > 0.85) s.scrapPunchStreak = 0;
+  if (s.rivalGuardT > 0) {
+    s.rivalGuardT = Math.max(0, s.rivalGuardT - dt);
+    if (s.rivalGuardT <= 0 && s.rivalPose === "guard" && s.rival.id !== "shen") s.rivalPose = "idle";
+  }
+  if (s.scrapGassed && !s.attack && !s.rivalGassed) {
+    s.idleT = Math.min(s.idleT, punishIdle(s.rival) + 0.18);
+  }
 
   const punchKind = scrapPoseKind(s.scrapPose);
   if (punchKind && s.scrapSwing && !s.scrapSwing.resolved && s.scrapPoseT >= scrapImpactAt(punchKind)) {
@@ -830,19 +917,21 @@ export function updateCombat(
     return;
   }
 
-  if (s.rival.id === "shen" && !s.attack && s.rivalPose === "idle") {
+  if (s.rival.id === "shen" && !s.attack && (s.rivalPose === "idle" || s.rivalPose === "guard")) {
     s.rivalPose = "guard";
   }
 
   if (!s.attack) {
     if (s.rivalGassed) {
       s.rivalPose = "idle";
-      s.idleT = 0.8;
+      s.idleT = rivalPace(s.rival).openIdle;
       return;
     }
     s.idleT -= dt;
     if (s.rival.id === "shen") {
-      if (s.lastPlayerMove === "jabL" || s.lastPlayerMove === "jabR" || s.lastPlayerMove === "body") {
+      const baited = s.lastPlayerMove === "jabL" || s.lastPlayerMove === "jabR" || s.lastPlayerMove === "body" || s.lastPlayerMove === "super";
+      const impatient = s.idleT <= -1.15 || s.scrapGassed;
+      if (baited || impatient) {
         startTell(s, save);
         s.lastPlayerMove = null;
       }
@@ -856,7 +945,7 @@ export function updateCombat(
     s.attack = null;
     s.rivalPose = "idle";
     s.tellFlash = 0;
-    s.idleT = 0.8;
+    s.idleT = rivalPace(s.rival).openIdle;
     return;
   }
 
@@ -866,7 +955,7 @@ export function updateCombat(
       addFloater(s, "FAKE!", "#c8c8c8", 0.55, 0.3);
       s.attack = null;
       s.rivalPose = "idle";
-      s.idleT = 0.35;
+      s.idleT = rivalPace(s.rival).feintGap;
       s.tellFlash = 0;
       return;
     }
@@ -883,7 +972,7 @@ export function updateCombat(
       s.attack = null;
       s.rivalPose = "idle";
       s.rivalPoseT = 0;
-      s.idleT = 0.8;
+      s.idleT = rivalPace(s.rival).openIdle;
       s.tellFlash = 0;
       s.rivalOutcome = null;
       s.rivalResolved = false;
@@ -894,7 +983,7 @@ export function updateCombat(
       s.hitsLeft--;
       s.rivalPose = "tell";
       s.rivalPoseT = 0;
-      s.attackT = tellDuration(s, save) * 0.65;
+      s.attackT = tellDuration(s, save) * (s.rival.circuit >= 3 ? 0.62 : 0.7);
       s.tellFlash = 1;
       s.defended = false;
       s.rivalResolved = false;
@@ -907,7 +996,7 @@ export function updateCombat(
       s.defended = false;
       s.rivalPose = "tell";
       s.rivalPoseT = 0;
-      s.attackT = tellDuration(s, save) * 0.7;
+      s.attackT = tellDuration(s, save) * (s.rival.circuit >= 3 ? 0.68 : 0.76);
       s.tellFlash = 1;
       s.rivalResolved = false;
       s.rivalOutcome = null;
@@ -918,16 +1007,22 @@ export function updateCombat(
       s.counterT = Math.max(s.counterT, 0.7 + stunBonus(save));
       s.superWindow = Math.max(s.superWindow, 0.9);
     }
+    const defended = s.defended;
     s.attack = null;
-    s.rivalPose = s.defended ? "stun" : "idle";
+    s.rivalPose = defended ? "stun" : "idle";
     s.rivalPoseT = 0;
-    s.idleT = 0.55 + Math.random() * 0.4;
+    s.idleT = restGap(s.rival, defended);
     s.tellFlash = 0;
     s.rivalOutcome = null;
     s.rivalResolved = false;
     s.holdDefense = false;
     if (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck") {
       s.scrapPose = guardBody ? "blockLow" : guardHead ? "block" : "guard";
+    }
+    if (!defended && !s.rivalGassed && shouldCombo(s.rival, s.rivalStamina, s.rivalStaminaMax)) {
+      startTell(s, save);
+      s.tellDur *= comboTellScale(s.rival);
+      s.attackT = s.tellDur;
     }
   }
 }
