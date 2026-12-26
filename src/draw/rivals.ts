@@ -1,4 +1,5 @@
 import { fighterSrc, getArt } from "../art";
+import { isHeavySwing, rivalSwingProgress, swingPathFor, type RivalOutcome } from "../game/anim";
 import type { AttackDef, Pose, Rival } from "../types";
 import { starBurst } from "./primitives";
 
@@ -14,6 +15,7 @@ export function drawRivalSprite(
   tellFlash: number,
   sideShift: number,
   attack: AttackDef | null,
+  outcome: RivalOutcome | null = null,
 ): void {
   const img = getArt(fighterSrc(rival.id));
   if (!img) return;
@@ -36,17 +38,24 @@ export function drawRivalSprite(
 
   if (pose === "tell") {
     const pull = Math.min(1, poseT * 6);
-    dx -= 10 + pull * 16;
-    dy += 6;
-    rot = -0.1 - pull * 0.08;
-    sx = 0.96;
-    sy = 1.04;
+    const side = attack?.side === "right" ? 1 : attack?.side === "left" ? -1 : 0;
+    const low = attack?.height === "low";
+    dx += side * (8 + pull * 14) - 6;
+    dy += (low ? 14 : 6) + pull * (low ? 10 : 4);
+    rot = side * (0.12 + pull * 0.16) - 0.04;
+    sx = 0.94 - pull * 0.04;
+    sy = 1.05 + pull * 0.04;
   } else if (pose === "attack") {
-    const lunge = Math.min(1, poseT * 10);
-    dx -= 8 + lunge * 18;
-    dy -= 10 + lunge * 16;
-    sx = 1.08 + lunge * 0.16;
-    sy = 1.1 + lunge * 0.18;
+    const prog = rivalSwingProgress(poseT);
+    const heavy = isHeavySwing(attack);
+    const path = swingPathFor(attack);
+    const lunge = prog.swing;
+    dx -= 10 + lunge * (heavy ? 28 : 20);
+    dy -= 8 + lunge * (path === "overhead" ? 22 : 14);
+    rot = (attack?.side === "right" ? -1 : 1) * (0.08 + lunge * 0.14);
+    if (outcome === "dodge" && prog.follow > 0) rot += 0.18 * prog.follow;
+    sx = 1.08 + lunge * (heavy ? 0.22 : 0.16);
+    sy = 1.08 + lunge * (heavy ? 0.2 : 0.14);
   } else if (pose === "hit") {
     dx += 22;
     dy += 4;
@@ -81,11 +90,11 @@ export function drawRivalSprite(
   ctx.restore();
 
   if (pose === "tell" && attack && !attack.feint) {
-    const gleamX = dx + (attack.side === "left" ? -baseW * 0.28 : attack.side === "right" ? baseW * 0.28 : 0);
-    const gleamY = dy - baseH * 0.56;
-    const gleamR = Math.max(11, baseH * 0.055) + tellFlash * baseH * 0.028;
+    const gleamX = dx + (attack.side === "left" ? -baseW * 0.3 : attack.side === "right" ? baseW * 0.3 : 0);
+    const gleamY = dy - baseH * (attack.height === "low" ? 0.34 : attack.height === "overhead" ? 0.82 : 0.62);
+    const gleamR = Math.max(12, baseH * 0.06) + tellFlash * baseH * 0.03;
     drawGleam(ctx, gleamX, gleamY, gleamR, rival.tellColor, t);
-    starBurst(ctx, gleamX, gleamY - baseH * 0.05, gleamR * 0.72, rival.tellColor, 8);
+    starBurst(ctx, gleamX, gleamY - baseH * 0.04, gleamR * 0.78, rival.tellColor, 8);
   } else if (pose === "tell" && attack?.feint) {
     ctx.save();
     ctx.globalAlpha = 0.45;

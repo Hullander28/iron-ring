@@ -12,6 +12,16 @@ import {
 } from "../save";
 import type { AttackDef, FightStats, Pose, Rival, SaveData } from "../types";
 import type { Action } from "../input";
+import {
+  RIVAL_IMPACT,
+  RIVAL_SWING,
+  defenseOutcome,
+  scrapImpactAt,
+  scrapPoseKind,
+  scrapSwingDur,
+  type RivalOutcome,
+  type ScrapSwing,
+} from "./anim";
 
 export type FightPhase =
   | "intro"
@@ -75,6 +85,10 @@ export interface CombatState {
   heat: number;
   phase2: boolean;
   lastPlayerMove: Action | null;
+  scrapSwing: ScrapSwing | null;
+  rivalOutcome: RivalOutcome | null;
+  rivalResolved: boolean;
+  holdDefense: boolean;
   hitsThisRound: number;
   ironChinLeft: number;
   titanUsed: boolean;
@@ -137,6 +151,10 @@ export function createFight(bout: number, save: SaveData, practice: boolean, sup
     heat: 0,
     phase2: false,
     lastPlayerMove: null,
+    scrapSwing: null,
+    rivalOutcome: null,
+    rivalResolved: false,
+    holdDefense: false,
     hitsThisRound: 0,
     ironChinLeft: supps.includes("chin") ? 3 : 0,
     titanUsed: false,
@@ -284,6 +302,10 @@ function knockdown(s: CombatState, who: "scrap" | "rival"): void {
   s.count = 0;
   s.countT = 0;
   s.attack = null;
+  s.scrapSwing = null;
+  s.rivalOutcome = null;
+  s.rivalResolved = false;
+  s.holdDefense = false;
   if (who === "rival") {
     s.rivalPose = "knockdown";
     s.rivalHp = 0;
@@ -362,6 +384,10 @@ export function startRound(s: CombatState, save: SaveData): void {
   s.idleT = 0.9;
   s.message = `ROUND ${s.round}`;
   s.attack = null;
+  s.scrapSwing = null;
+  s.rivalOutcome = null;
+  s.rivalResolved = false;
+  s.holdDefense = false;
   if (s.saltsBoost) s.saltsBoost = true;
 }
 
@@ -410,6 +436,8 @@ function applyDefense(s: CombatState, save: SaveData, action: Action): void {
   s.perfect = perfect;
   s.scrapPose = action === "duck" ? "duck" : action === "block" || action === "blockLow" ? (action === "blockLow" ? "blockLow" : "block") : action === "dodgeL" ? "dodgeL" : "dodgeR";
   s.scrapPoseT = 0;
+  s.holdDefense = true;
+  s.rivalOutcome = action === "block" || action === "blockLow" ? "block" : "dodge";
   if (action === "block" || action === "blockLow") {
     let chip = (s.attack?.damage ?? 6) * 0.28 * chipMul(save);
     if (save.equipped.attire === "harbor" && (s.attack?.damage ?? 0) >= 15) chip *= 0.85;
@@ -430,7 +458,7 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): vo
   s.lastPlayerMove = action;
   if (action === "block" || action === "blockLow") return;
 
-  if (s.attack && s.rivalPose === "tell") {
+  if (s.attack && (s.rivalPose === "tell" || (s.rivalPose === "attack" && !s.rivalResolved))) {
     if (s.attack.feint) {
       if (action === "dodgeL" || action === "dodgeR" || action === "duck") {
         addFloater(s, "FEINT!", "#c8c8c8", 0.5, 0.3);
@@ -451,14 +479,42 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): vo
     return;
   }
 
+  if (s.scrapSwing && !s.scrapSwing.resolved) return;
+
   if (action === "super") {
     if (s.ko < 100) return;
     s.ko = 0;
     s.stats.usedSuper = true;
     s.scrapPose = "super";
     s.scrapPoseT = 0;
+    s.scrapSwing = { kind: "super", resolved: false, connected: false, blocked: false };
+    return;
+  }
+
+  if (action === "jabL" || action === "jabR" || action === "body") {
+    if (s.stamina <= 0) return;
+    s.stamina -= 1;
+    s.scrapPose = action === "body" ? "body" : action === "jabL" ? "punchL" : "punchR";
+    s.scrapPoseT = 0;
+    s.scrapSwing = {
+      kind: action === "body" ? "body" : action === "jabL" ? "jabL" : "jabR",
+      resolved: false,
+      connected: false,
+      blocked: false,
+    };
+  }
+}
+
+function resolveScrapSwing(s: CombatState, save: SaveData): void {
+  const swing = s.scrapSwing;
+  if (!swing || swing.resolved) return;
+  swing.resolved = true;
+  const action = swing.kind;
+
+  if (action === "super") {
     const good = s.superWindow > 0 || s.rival.bout === 1 || s.rivalPose === "stun";
     if (good) {
+      swing.connected = true;
       addFloater(s, "KO!", "#ff8a1f", 0.55, 0.28);
       hurtRival(s, save, 48 * superMul(save) * powerMul(save), true);
     } else {
@@ -468,45 +524,93 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): vo
     return;
   }
 
-  if (action === "jabL" || action === "jabR" || action === "body") {
-    if (s.stamina <= 0) return;
-    s.stamina -= 1;
-    s.scrapPose = action === "body" ? "body" : action === "jabL" ? "punchL" : "punchR";
-    s.scrapPoseT = 0;
-    const countering = s.counterT > 0 || s.rivalPose === "stun";
-    if ((s.rival.id === "shen" || s.rival.id === "otto" || s.rival.id === "frost") && s.rivalPose === "tell" && s.attack?.kind === "counter") {
-      hurtScrap(s, save, 14);
-      addFloater(s, "COUNTERED!", "#ff6a6a", 0.4, 0.45);
-      return;
-    }
-    if (s.rival.id === "moe" && action !== "body" && s.rivalPose !== "stun") {
-      addFloater(s, "TRAY!", "#c8d0d8");
-      s.stamina = Math.max(0, s.stamina - 0.4);
-      return;
-    }
-    if (s.rival.id === "grimm" && action !== "body" && s.rivalPose === "guard") {
-      addFloater(s, "IRON WALL!", "#8a8e96");
-      return;
-    }
-    let dmg = (action === "body" ? 9 : 7) * powerMul(save);
-    if (countering) {
-      dmg *= 1.55 * counterMul(save);
-      if (s.saltsBoost) dmg *= 1.2;
-      fillKo(s, save, s.perfect);
-      addFloater(s, s.perfect ? "POW!" : "COUNTER!", s.perfect ? "#ffe14a" : "#ff8a1f");
-      s.rivalPose = "stun";
-      s.rivalPoseT = 0;
-      s.counterT = 0;
-      s.superWindow = 0.85 + stunBonus(save);
-      if (s.rival.bout === 1 && s.ko >= 100) s.tutorial = "TAP KO SUPER!";
-    } else {
-      dmg *= 0.45;
-      addFloater(s, "PAT", "#f4f4f4");
-    }
-    if (action === "body" && save.equipped.wraps === "coach-tape") dmg *= 1.1;
-    if (save.training.power >= 3 && (s.rival.id === "moe" || s.rival.id === "grimm")) dmg *= 1.15;
-    if (save.equipped.gloves === "chrome" && countering) dmg *= 1.1;
-    hurtRival(s, save, dmg, false);
+  const countering = s.counterT > 0 || s.rivalPose === "stun";
+  if ((s.rival.id === "shen" || s.rival.id === "otto" || s.rival.id === "frost") && s.rivalPose === "tell" && s.attack?.kind === "counter") {
+    hurtScrap(s, save, 14);
+    addFloater(s, "COUNTERED!", "#ff6a6a", 0.4, 0.45);
+    return;
+  }
+  if (s.rival.id === "moe" && action !== "body" && s.rivalPose !== "stun") {
+    swing.blocked = true;
+    addFloater(s, "TRAY!", "#c8d0d8");
+    s.stamina = Math.max(0, s.stamina - 0.4);
+    return;
+  }
+  if (s.rival.id === "grimm" && action !== "body" && s.rivalPose === "guard") {
+    swing.blocked = true;
+    addFloater(s, "IRON WALL!", "#8a8e96");
+    return;
+  }
+  let dmg = (action === "body" ? 9 : 7) * powerMul(save);
+  if (countering) {
+    dmg *= 1.55 * counterMul(save);
+    if (s.saltsBoost) dmg *= 1.2;
+    fillKo(s, save, s.perfect);
+    addFloater(s, s.perfect ? "POW!" : "COUNTER!", s.perfect ? "#ffe14a" : "#ff8a1f");
+    s.rivalPose = "stun";
+    s.rivalPoseT = 0;
+    s.counterT = 0;
+    s.superWindow = 0.85 + stunBonus(save);
+    if (s.rival.bout === 1 && s.ko >= 100) s.tutorial = "TAP KO SUPER!";
+  } else {
+    dmg *= 0.45;
+    addFloater(s, "PAT", "#f4f4f4");
+  }
+  if (action === "body" && save.equipped.wraps === "coach-tape") dmg *= 1.1;
+  if (save.training.power >= 3 && (s.rival.id === "moe" || s.rival.id === "grimm")) dmg *= 1.15;
+  if (save.equipped.gloves === "chrome" && countering) dmg *= 1.1;
+  swing.connected = true;
+  hurtRival(s, save, dmg, false);
+}
+
+function beginRivalSwing(s: CombatState): void {
+  s.rivalPose = "attack";
+  s.rivalPoseT = 0;
+  s.attackT = RIVAL_SWING;
+  s.rivalResolved = false;
+  if (s.attack?.kind === "hazard") {
+    s.hazardX = Math.random();
+    s.hazardT = 0.8;
+  }
+  if (s.defended) {
+    s.rivalOutcome = defenseOutcome(s.scrapPose);
+    s.holdDefense = true;
+  } else {
+    s.rivalOutcome = "pending";
+  }
+}
+
+function resolveRivalSwing(s: CombatState, save: SaveData, guardHead: boolean, guardBody: boolean): void {
+  if (!s.attack || s.rivalResolved) return;
+  s.rivalResolved = true;
+  if (s.defended) {
+    s.rivalOutcome = defenseOutcome(s.scrapPose);
+    s.hitstop = 0.05;
+    s.shake = s.rivalOutcome === "block" ? 6 : 3;
+    return;
+  }
+  const low = s.attack.height === "low" || s.attack.kind === "sweep" || s.attack.kind === "uppercut";
+  const overhead = s.attack.height === "overhead" || !!s.attack.unblockable;
+  if (guardBody && (low || overhead) && (!s.attack.unblockable || overhead)) {
+    applyDefense(s, save, overhead ? "duck" : "blockLow");
+    s.rivalOutcome = overhead ? "dodge" : "block";
+    s.hitstop = 0.05;
+    s.shake = 6;
+  } else if (guardHead && !low && !overhead && !s.attack.unblockable) {
+    applyDefense(s, save, "block");
+    s.rivalOutcome = "block";
+    s.hitstop = 0.05;
+    s.shake = 6;
+  } else if ((guardHead || guardBody) && !overhead) {
+    hurtScrap(s, save, s.attack.damage * 0.55);
+    addFloater(s, low ? "TOO HIGH!" : "TOO LOW!", "#ffb070", 0.35, 0.5);
+    if (s.rival.bout === 1) s.tutorial = low ? "BLOCK BODY! DOWN" : "BLOCK HEAD! UP";
+    s.rivalOutcome = "hit";
+  } else {
+    hurtScrap(s, save, s.attack.damage);
+    addFloater(s, "HIT!", "#ff6a6a", 0.35, 0.5);
+    if (s.rival.bout === 1) s.tutorial = "DODGE OR BLOCK!";
+    s.rivalOutcome = "hit";
   }
 }
 
@@ -577,12 +681,22 @@ export function updateCombat(
   const regen = (s.activeSupps.includes("electro") ? 1.3 : 1) * (1 + save.training.stamina * 0.08);
   s.stamina = Math.min(s.staminaMax, s.stamina + dt * 1.4 * regen);
 
-  if (s.scrapPoseT > dodgeRecover(save) && (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck" || s.scrapPose === "punchL" || s.scrapPose === "punchR" || s.scrapPose === "body" || s.scrapPose === "hit" || s.scrapPose === "super")) {
+  const punchKind = scrapPoseKind(s.scrapPose);
+  if (punchKind && s.scrapSwing && !s.scrapSwing.resolved && s.scrapPoseT >= scrapImpactAt(punchKind)) {
+    resolveScrapSwing(s, save);
+  }
+  if (punchKind && s.scrapPoseT > scrapSwingDur(punchKind)) {
+    s.scrapPose = guardBody ? "blockLow" : guardHead ? "block" : "guard";
+    s.scrapSwing = null;
+  } else if (
+    !s.holdDefense &&
+    s.scrapPoseT > dodgeRecover(save) &&
+    (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck" || s.scrapPose === "hit")
+  ) {
     s.scrapPose = guardBody ? "blockLow" : guardHead ? "block" : "guard";
   }
-  if (s.rivalPoseT > 0.35 && (s.rivalPose === "hit" || s.rivalPose === "attack")) {
-    if (s.rivalPose === "hit") s.rivalPose = "stun";
-    else s.rivalPose = "idle";
+  if (s.rivalPoseT > 0.35 && s.rivalPose === "hit") {
+    s.rivalPose = "stun";
   }
   const stunTime = 0.55 + stunBonus(save);
   if (s.rivalPose === "stun" && s.rivalPoseT > stunTime) s.rivalPose = "idle";
@@ -621,61 +735,54 @@ export function updateCombat(
       s.tellFlash = 0;
       return;
     }
-    s.rivalPose = "attack";
-    s.rivalPoseT = 0;
-    s.attackT = 0.22;
-    if (s.attack.kind === "hazard") {
-      s.hazardX = Math.random();
-      s.hazardT = 0.8;
-    }
-    if (!s.defended) {
-      const low = s.attack.height === "low" || s.attack.kind === "sweep" || s.attack.kind === "uppercut";
-      const overhead = s.attack.height === "overhead" || !!s.attack.unblockable;
-      if (guardBody && (low || overhead) && (!s.attack.unblockable || overhead)) {
-        applyDefense(s, save, overhead ? "duck" : "blockLow");
-      } else if (guardHead && !low && !overhead && !s.attack.unblockable) {
-        applyDefense(s, save, "block");
-      } else if ((guardHead || guardBody) && !overhead) {
-        hurtScrap(s, save, s.attack.damage * 0.55);
-        addFloater(s, low ? "TOO HIGH!" : "TOO LOW!", "#ffb070", 0.35, 0.5);
-        if (s.rival.bout === 1) s.tutorial = low ? "BLOCK BODY! DOWN" : "BLOCK HEAD! UP";
-      } else {
-        hurtScrap(s, save, s.attack.damage);
-        addFloater(s, "HIT!", "#ff6a6a", 0.35, 0.5);
-        if (s.rival.bout === 1) s.tutorial = "DODGE OR BLOCK!";
-      }
-    } else {
-      s.counterT = 0.7 + stunBonus(save);
-      s.superWindow = 0.9;
-      s.rivalPose = "stun";
-      if (s.hitsLeft > 1) {
-        s.hitsLeft--;
-        s.defended = false;
-        s.rivalPose = "tell";
-        s.attackT = tellDuration(s, save) * 0.7;
-        s.tellFlash = 1;
-      }
-    }
+    beginRivalSwing(s);
     return;
+  }
+
+  if (s.rivalPose === "attack" && !s.rivalResolved && s.rivalPoseT >= RIVAL_IMPACT) {
+    resolveRivalSwing(s, save, guardHead, guardBody);
   }
 
   if (s.rivalPose === "attack" && s.attackT <= 0) {
     if (s.hitsLeft > 1 && !s.defended) {
       s.hitsLeft--;
       s.rivalPose = "tell";
+      s.rivalPoseT = 0;
       s.attackT = tellDuration(s, save) * 0.65;
       s.tellFlash = 1;
       s.defended = false;
+      s.rivalResolved = false;
+      s.rivalOutcome = null;
+      s.holdDefense = false;
+      return;
+    }
+    if (s.hitsLeft > 1 && s.defended) {
+      s.hitsLeft--;
+      s.defended = false;
+      s.rivalPose = "tell";
+      s.rivalPoseT = 0;
+      s.attackT = tellDuration(s, save) * 0.7;
+      s.tellFlash = 1;
+      s.rivalResolved = false;
+      s.rivalOutcome = null;
+      s.holdDefense = false;
       return;
     }
     if (s.defended) {
-      s.counterT = Math.max(s.counterT, 0.65);
-      s.superWindow = Math.max(s.superWindow, 0.85);
+      s.counterT = Math.max(s.counterT, 0.7 + stunBonus(save));
+      s.superWindow = Math.max(s.superWindow, 0.9);
     }
     s.attack = null;
     s.rivalPose = s.defended ? "stun" : "idle";
+    s.rivalPoseT = 0;
     s.idleT = 0.55 + Math.random() * 0.4;
     s.tellFlash = 0;
+    s.rivalOutcome = null;
+    s.rivalResolved = false;
+    s.holdDefense = false;
+    if (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck") {
+      s.scrapPose = guardBody ? "blockLow" : guardHead ? "block" : "guard";
+    }
   }
 }
 

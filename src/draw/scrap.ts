@@ -1,10 +1,16 @@
 import { getArt, scrapSrc, type ScrapSprite } from "../art";
+import { scrapPoseKind, scrapSwingProgress } from "../game/anim";
 import type { GearLook, Pose } from "../types";
 
-export function scrapSpriteForPose(pose: Pose): ScrapSprite {
-  if (pose === "punchL" || pose === "body") return "scrap_jab_l";
-  if (pose === "punchR") return "scrap_jab_r";
-  if (pose === "super") return "scrap_uppercut";
+export function scrapSpriteForPose(pose: Pose, poseT = 1): ScrapSprite {
+  const kind = scrapPoseKind(pose);
+  if (kind) {
+    const prog = scrapSwingProgress(kind, poseT);
+    if (prog.phase === "windup") return "scrap_guard";
+    if (kind === "jabL" || kind === "body") return "scrap_jab_l";
+    if (kind === "jabR") return "scrap_jab_r";
+    return "scrap_uppercut";
+  }
   return "scrap_guard";
 }
 
@@ -18,7 +24,7 @@ export function drawScrapSprite(
   t: number,
   gear: GearLook,
 ): void {
-  const img = getArt(scrapSrc(scrapSpriteForPose(pose)));
+  const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
   if (!img) return;
 
   const aspect = img.naturalWidth / img.naturalHeight;
@@ -26,12 +32,14 @@ export function drawScrapSprite(
   const baseW = baseH * aspect;
   const idle = pose === "idle" || pose === "guard";
   const bounce = idle ? Math.sin(t * 7) * 5 : 0;
+  const kind = scrapPoseKind(pose);
 
   let dx = x;
   let dy = feetY + bounce;
   let rot = 0;
   let sx = 1;
   let sy = 1;
+  let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
 
   if (pose === "dodgeL") {
     const snap = Math.min(1, poseT * 14);
@@ -46,10 +54,19 @@ export function drawScrapSprite(
     dy += 28 + drop * 36;
     sy = 0.9;
     sx = 1.04;
-  } else if (pose === "block" || pose === "blockLow") {
-    sx = 0.94;
-    sy = 0.96;
-    dy += pose === "blockLow" ? 18 : 6;
+  } else if (pose === "block") {
+    const set = Math.min(1, poseT * 16);
+    dx += 4;
+    dy -= 10 + set * 8;
+    sx = 0.96;
+    sy = 1.04;
+    rot = -0.04;
+  } else if (pose === "blockLow") {
+    const set = Math.min(1, poseT * 16);
+    dy += 22 + set * 16;
+    sx = 1.08;
+    sy = 0.86;
+    rot = 0.05;
   } else if (pose === "hit") {
     dx -= 18;
     dy += 10;
@@ -57,18 +74,38 @@ export function drawScrapSprite(
   } else if (pose === "knockdown" || pose === "dazed") {
     rot = pose === "knockdown" ? -0.55 : Math.sin(t * 12) * 0.08;
     dy += pose === "knockdown" ? 24 : 8;
-  } else if (pose === "punchL" || pose === "punchR" || pose === "body") {
-    const jab = Math.min(1, poseT * 16);
-    dx += 10 + jab * 16;
-    dy -= jab * 6;
-    sx = 1.04;
-    sy = 1.03;
-  } else if (pose === "super") {
-    const blast = Math.min(1, poseT * 12);
-    dx += 8;
-    dy -= 8 + blast * 10;
-    sx = 1.08;
-    sy = 1.08;
+  } else if (kind) {
+    const prog = scrapSwingProgress(kind, poseT);
+    const body = kind === "body";
+    const superHit = kind === "super";
+    const side = kind === "jabL" || kind === "body" ? -1 : 1;
+    if (prog.phase === "windup") {
+      const coil = prog.wind;
+      dx -= 10 + coil * 16;
+      dy += (body || superHit ? 10 : 4) + coil * (superHit ? 18 : body ? 14 : 6);
+      rot = side * (0.08 + coil * 0.1);
+      sx = 0.96;
+      sy = body || superHit ? 0.9 : 0.97;
+    } else if (prog.phase === "extend") {
+      const ext = prog.extend;
+      const lunge = 18 + ext * (superHit ? 46 : body ? 28 : 38);
+      dx += lunge;
+      dy -= ext * (superHit ? 22 : body ? 2 : 10) - (body ? 16 : 0);
+      rot = side * (-0.04 - ext * 0.08);
+      sx = 1.04 + ext * 0.08;
+      sy = 1.02 + ext * (superHit ? 0.1 : 0.04);
+      ghosts = [
+        { x: dx - 22 - ext * 14, y: dy + 6, rot: rot + 0.05, a: 0.34 },
+        { x: dx - 40 - ext * 18, y: dy + 10, rot: rot + 0.1, a: 0.18 },
+      ];
+    } else {
+      const back = prog.follow;
+      dx += (1 - back) * (superHit ? 42 : 32);
+      dy -= (1 - back) * (superHit ? 16 : 6) - (body ? (1 - back) * 12 : 0);
+      rot = side * -0.04 * (1 - back);
+      sx = 1.04 - back * 0.04;
+      sy = 1.03 - back * 0.03;
+    }
   } else if (pose === "victory") {
     dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
   }
@@ -76,7 +113,17 @@ export function drawScrapSprite(
   drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");
 
   if (pose === "dodgeL" || pose === "dodgeR") drawSpeedLines(ctx, dx, dy - baseH * 0.5, pose === "dodgeL" ? -1 : 1);
-  if (pose === "super") drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
+  if (pose === "super" && poseT > 0.07) drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
+
+  for (const g of ghosts) {
+    ctx.save();
+    ctx.globalAlpha = g.a;
+    ctx.translate(g.x, g.y);
+    ctx.rotate(g.rot);
+    ctx.filter = "brightness(1.35) saturate(1.6) hue-rotate(-8deg)";
+    ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.translate(dx, dy);
@@ -87,7 +134,9 @@ export function drawScrapSprite(
   ctx.filter = "none";
   ctx.restore();
 
-  if (pose === "block" || pose === "blockLow") drawShieldGlint(ctx, dx + baseW * 0.12, dy - baseH * 0.62, t);
+  if (pose === "block" || pose === "blockLow") {
+    drawShieldGlint(ctx, dx + baseW * 0.12, dy - baseH * (pose === "blockLow" ? 0.42 : 0.68), t, pose === "blockLow");
+  }
   drawGearEmblem(ctx, dx - baseW * 0.18, dy - baseH * 0.22, gear);
 }
 
@@ -155,12 +204,12 @@ function drawSpeedLines(
   ctx.restore();
 }
 
-function drawShieldGlint(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+function drawShieldGlint(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, low: boolean): void {
   ctx.save();
   ctx.strokeStyle = `rgba(180, 230, 255, ${0.55 + Math.sin(t * 10) * 0.25})`;
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(x, y, 28, -0.8, 0.9);
+  ctx.arc(x, y, low ? 34 : 28, low ? 0.2 : -0.8, low ? 2.4 : 0.9);
   ctx.stroke();
   ctx.restore();
 }
