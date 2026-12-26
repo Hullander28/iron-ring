@@ -155,8 +155,8 @@ function titleHtml(): string {
       <button class="btn" data-go="codex">ROSTER CODEX</button>
       <button class="btn ghost" data-go="controls">CONTROLS</button>
     </div>
-    <img class="hero-art" src="/art/00_style_reference.jpg" alt="Iron Ring gameplay look" />
-    <img class="sheet" src="/art/01_scrap.jpg" alt="Scrap character sheet" />
+    <img class="hero-art" src="./art/00_style_reference.jpg" alt="Iron Ring gameplay look" />
+    <img class="sheet" src="./art/01_scrap.jpg" alt="Scrap character sheet" />
     <div class="row">
       <label class="toggle"><input type="checkbox" data-mute="sfx" ${save.muteSfx ? "checked" : ""}/> Mute Sound</label>
       <label class="toggle"><input type="checkbox" data-mute="music" ${save.muteMusic ? "checked" : ""}/> Mute Music</label>
@@ -193,7 +193,7 @@ function vsHtml(): string {
   const r = rivalByBout(selectedBout);
   const art = r.portrait ?? CIRCUITS[r.circuit - 1]!.poster;
   return `<div class="shell vs">
-    <div><img src="/art/01_scrap.jpg" alt="Scrap"/><h2>SCRAP</h2><p>THE UNDERDOG</p></div>
+    <div><img src="./art/01_scrap.jpg" alt="Scrap"/><h2>SCRAP</h2><p>THE UNDERDOG</p></div>
     <div class="vs-mid">
       <h2>VS</h2>
       <p>BOUT ${r.bout}</p>
@@ -215,7 +215,7 @@ function fightHtml(): string {
     <canvas id="ring"></canvas>
     <div class="hud">
       <div class="hud-card">
-        <img class="hud-face" src="/art/01_scrap.jpg" alt="" />
+        <img class="hud-face" src="./art/01_scrap.jpg" alt="" />
         <div class="hud-copy">
           <div class="hud-name">SCRAP</div>
           <div class="hud-sub">THE UNDERDOG</div>
@@ -335,12 +335,12 @@ function codexHtml(): string {
   return `<div class="shell codex">
     <div class="row"><button class="btn ghost" data-go="title">BACK</button></div>
     <h1 class="brand" style="font-size:48px">ROSTER CODEX</h1>
-    <img class="sheet" src="/art/01_scrap.jpg" alt="Scrap" />
+    <img class="sheet" src="./art/01_scrap.jpg" alt="Scrap" />
     <div class="codex-grid">${cards}</div>
-    <img class="poster" src="/art/circuit_1_lineup.jpg" alt="Circuit 1" />
-    <img class="poster" src="/art/circuit_2_lineup.jpg" alt="Circuit 2" />
-    <img class="poster" src="/art/circuit_3_lineup.jpg" alt="Circuit 3" />
-    <img class="poster" src="/art/circuit_4_lineup.jpg" alt="Circuit 4" />
+    <img class="poster" src="./art/circuit_1_lineup.jpg" alt="Circuit 1" />
+    <img class="poster" src="./art/circuit_2_lineup.jpg" alt="Circuit 2" />
+    <img class="poster" src="./art/circuit_3_lineup.jpg" alt="Circuit 3" />
+    <img class="poster" src="./art/circuit_4_lineup.jpg" alt="Circuit 4" />
   </div>`;
 }
 
@@ -351,7 +351,7 @@ function controlsHtml(): string {
     <p>Phone: swipe or big pads. Dodge L/R, Duck, hold Block, Jab L/R, Body, KO Super.</p>
     <p>PC: A/D or arrows, S/Down, Shift block, J/K or mouse, Down+J/K body, Space/E Super.</p>
     <p>Steam Deck: stick/D-pad, LB block, X/B punch, RB/Y Super.</p>
-    <img class="hero-art" src="/art/00_style_reference.jpg" alt="Style reference" />
+    <img class="hero-art" src="./art/00_style_reference.jpg" alt="Style reference" />
   </div>`;
 }
 

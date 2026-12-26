@@ -28,7 +28,7 @@ export const RIVALS: Rival[] = [
     power: 0.75,
     titleBoss: false,
     superOnlyKd: false,
-    portrait: "/art/02_glass_jaw_benny.jpg",
+    portrait: "./art/02_glass_jaw_benny.jpg",
     look: {
       body: "lanky",
       skin: "#f0b27a",
@@ -180,7 +180,7 @@ export const RIVALS: Rival[] = [
     power: 1.35,
     titleBoss: true,
     superOnlyKd: false,
-    portrait: "/art/03_big_rig_bertha.jpg",
+    portrait: "./art/03_big_rig_bertha.jpg",
     look: {
       body: "huge",
       skin: "#d9925a",
@@ -369,7 +369,7 @@ export const RIVALS: Rival[] = [
     power: 1.2,
     titleBoss: true,
     superOnlyKd: false,
-    portrait: "/art/04_flashback_vance.jpg",
+    portrait: "./art/04_flashback_vance.jpg",
     look: {
       body: "showboat",
       skin: "#e8b07a",
@@ -561,7 +561,7 @@ export const RIVALS: Rival[] = [
     power: 1.22,
     titleBoss: true,
     superOnlyKd: false,
-    portrait: "/art/05_clockwork_otto.jpg",
+    portrait: "./art/05_clockwork_otto.jpg",
     look: {
       body: "gentleman",
       skin: "#e0a878",
@@ -753,7 +753,7 @@ export const RIVALS: Rival[] = [
     power: 1.5,
     titleBoss: true,
     superOnlyKd: true,
-    portrait: "/art/06_iron_magnus_voss.jpg",
+    portrait: "./art/06_iron_magnus_voss.jpg",
     look: {
       body: "titan",
       skin: "#d4a070",
