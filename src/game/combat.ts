@@ -1,0 +1,679 @@
+import { rivalByBout } from "../data/roster";
+import {
+  chipMul,
+  counterMul,
+  dodgeRecover,
+  koFillMul,
+  maxStamina,
+  perfectWindow,
+  powerMul,
+  stunBonus,
+  superMul,
+} from "../save";
+import type { AttackDef, FightStats, Pose, Rival, SaveData } from "../types";
+import type { Action } from "../input";
+
+export type FightPhase =
+  | "intro"
+  | "fight"
+  | "hitstop"
+  | "knockdown"
+  | "count"
+  | "roundend"
+  | "boutend";
+
+export interface Floater {
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  life: number;
+}
+
+export interface CombatState {
+  rival: Rival;
+  practice: boolean;
+  phase: FightPhase;
+  round: number;
+  clock: number;
+  scrapHp: number;
+  scrapMax: number;
+  rivalHp: number;
+  rivalMax: number;
+  stamina: number;
+  staminaMax: number;
+  ko: number;
+  scrapPose: Pose;
+  rivalPose: Pose;
+  scrapPoseT: number;
+  rivalPoseT: number;
+  attack: AttackDef | null;
+  attackT: number;
+  tellDur: number;
+  hitsLeft: number;
+  defended: boolean;
+  perfect: boolean;
+  counterT: number;
+  superWindow: number;
+  hitstop: number;
+  shake: number;
+  flash: number;
+  tellFlash: number;
+  count: number;
+  countT: number;
+  kdWho: "scrap" | "rival" | null;
+  scrapKd: number;
+  rivalKd: number;
+  idleT: number;
+  tutorial: string;
+  trash: string;
+  trashT: number;
+  floaters: Floater[];
+  spiceBlur: number;
+  hazardX: number;
+  hazardT: number;
+  heat: number;
+  phase2: boolean;
+  lastPlayerMove: Action | null;
+  hitsThisRound: number;
+  ironChinLeft: number;
+  titanUsed: boolean;
+  secondWind: boolean;
+  saltsBoost: boolean;
+  activeSupps: string[];
+  stats: FightStats;
+  message: string;
+  winner: "scrap" | "rival" | null;
+  firstDodgeRound: boolean;
+}
+
+export function createFight(bout: number, save: SaveData, practice: boolean, supps: string[]): CombatState {
+  const rival = { ...rivalByBout(bout), attacks: rivalByBout(bout).attacks.map((a) => ({ ...a })), look: { ...rivalByBout(bout).look, extras: [...rivalByBout(bout).look.extras] } };
+  const stam = maxStamina(save) + (save.equipped.wraps === "gold-guard" ? 1 : 0);
+  const hp = 100 + save.training.stamina * 4;
+  const koStart = supps.includes("adrenaline") ? 35 : 0;
+  return {
+    rival,
+    practice,
+    phase: "intro",
+    round: 1,
+    clock: 90,
+    scrapHp: hp,
+    scrapMax: hp,
+    rivalHp: rival.hp,
+    rivalMax: rival.hp,
+    stamina: stam,
+    staminaMax: stam,
+    ko: koStart,
+    scrapPose: "guard",
+    rivalPose: "idle",
+    scrapPoseT: 0,
+    rivalPoseT: 0,
+    attack: null,
+    attackT: 0,
+    tellDur: rival.tellMs / 1000,
+    hitsLeft: 0,
+    defended: false,
+    perfect: false,
+    counterT: 0,
+    superWindow: 0,
+    hitstop: 0,
+    shake: 0,
+    flash: 0,
+    tellFlash: 0,
+    count: 0,
+    countT: 0,
+    kdWho: null,
+    scrapKd: 0,
+    rivalKd: 0,
+    idleT: 1.1,
+    tutorial: bout === 1 ? "WATCH THE TELL!" : "",
+    trash: rival.trash[0] ?? "",
+    trashT: 2.4,
+    floaters: [],
+    spiceBlur: 0,
+    hazardX: 0,
+    hazardT: 0,
+    heat: 0,
+    phase2: false,
+    lastPlayerMove: null,
+    hitsThisRound: 0,
+    ironChinLeft: supps.includes("chin") ? 3 : 0,
+    titanUsed: false,
+    secondWind: save.equipped.attire === "iron-band",
+    saltsBoost: false,
+    activeSupps: supps,
+    stats: {
+      hitsTaken: 0,
+      knockdownsDealt: 0,
+      knockdownsTaken: 0,
+      perfects: 0,
+      usedSuper: false,
+      noHitRounds: 0,
+      round: 1,
+      won: false,
+      tko: false,
+      round1Ko: false,
+      cleanKo: false,
+    },
+    message: "ROUND 1",
+    winner: null,
+    firstDodgeRound: true,
+  };
+}
+
+function tellDuration(s: CombatState, _save: SaveData): number {
+  let ms = s.rival.tellMs;
+  if (s.phase2) ms *= 0.82;
+  if (s.activeSupps.includes("focus")) ms += 120;
+  return ms / 1000;
+}
+
+function pickAttack(s: CombatState): AttackDef {
+  const list = s.rival.attacks.filter((a) => {
+    if (s.rival.id === "magnus" && a.id === "feint" && !s.phase2) return false;
+    if (s.rival.id === "shen" && a.id === "wait") return true;
+    return true;
+  });
+  if (s.rival.id === "shade" && s.lastPlayerMove) {
+    if (s.lastPlayerMove === "jabL") return list.find((a) => a.side === "left") ?? list[0]!;
+    if (s.lastPlayerMove === "jabR") return list.find((a) => a.side === "right") ?? list[0]!;
+    if (s.lastPlayerMove === "body" || s.lastPlayerMove === "super") return list.find((a) => a.kind === "uppercut") ?? list[0]!;
+  }
+  if (s.rival.id === "pip" && s.heat > 0) {
+    const flurry = list.find((a) => a.kind === "flurry");
+    if (flurry && Math.random() < 0.55) return { ...flurry, hits: Math.min(5, 3 + s.heat) };
+  }
+  return list[Math.floor(Math.random() * list.length)]!;
+}
+
+function startTell(s: CombatState, save: SaveData): void {
+  s.attack = pickAttack(s);
+  s.tellDur = tellDuration(s, save) * (s.attack.tellScale ?? 1);
+  s.attackT = s.tellDur;
+  s.hitsLeft = s.attack.hits ?? 1;
+  s.defended = false;
+  s.perfect = false;
+  s.rivalPose = "tell";
+  s.rivalPoseT = 0;
+  s.tellFlash = 1;
+  s.trash = s.rival.trash[Math.floor(Math.random() * s.rival.trash.length)] ?? s.trash;
+  s.trashT = 1.6;
+  if (s.rival.bout === 1) {
+    if (s.attack.side === "left") s.tutorial = "DODGE RIGHT!";
+    else if (s.attack.side === "right") s.tutorial = "DODGE LEFT!";
+    else if (s.attack.height === "low") s.tutorial = "DUCK!";
+    else s.tutorial = "TIME IT RIGHT!";
+  } else if (s.attack.feint) {
+    s.tutorial = s.rival.id === "pete" ? "WAIT FOR THE GLOW!" : "WAIT FOR THE REAL TELL!";
+  } else {
+    s.tutorial = "";
+  }
+}
+
+function addFloater(s: CombatState, text: string, color: string, x = 0.62, y = 0.38): void {
+  s.floaters.push({ text, x, y, color, life: 0.7 });
+}
+
+function drainKo(s: CombatState, amt: number): void {
+  s.ko = Math.max(0, s.ko - amt);
+}
+
+function fillKo(s: CombatState, save: SaveData, perfect: boolean): void {
+  let add = (perfect ? 22 : 12) * koFillMul(save);
+  if (save.equipped.gloves === "brass" && perfect) add *= 1.15;
+  if (save.equipped.boots === "neon-laces" && perfect) add += 6;
+  s.ko = Math.min(100, s.ko + add);
+}
+
+function hurtScrap(s: CombatState, save: SaveData, dmg: number): void {
+  let d = dmg * s.rival.power;
+  if (s.ironChinLeft > 0) {
+    d *= 0.6;
+    s.ironChinLeft--;
+  }
+  if (save.equipped.gloves === "titan" && !s.titanUsed) {
+    d *= 0.5;
+    s.titanUsed = true;
+  }
+  if (s.secondWind && s.scrapHp - d <= 0) {
+    s.scrapHp = 1;
+    s.secondWind = false;
+    s.ko = Math.min(100, s.ko + 40);
+    addFloater(s, "SECOND WIND!", "#f0c84a", 0.3, 0.55);
+    return;
+  }
+  s.scrapHp = Math.max(0, s.scrapHp - d);
+  s.stats.hitsTaken++;
+  s.hitsThisRound++;
+  drainKo(s, 14);
+  s.scrapPose = "hit";
+  s.scrapPoseT = 0;
+  s.shake = 10;
+  s.flash = 0.25;
+  if (s.rival.id === "pip") s.heat = Math.min(2, s.heat + 1);
+  if (s.rival.id === "pip" && s.attack?.id === "spice") s.spiceBlur = 1.2;
+  if (s.scrapHp <= 0) knockdown(s, "scrap");
+}
+
+function hurtRival(s: CombatState, _save: SaveData, dmg: number, superHit: boolean): void {
+  let d = dmg;
+  if (s.rival.superOnlyKd && !superHit) d = Math.min(d, Math.max(0, s.rivalHp - 1));
+  s.rivalHp = Math.max(s.rival.superOnlyKd && !superHit ? 1 : 0, s.rivalHp - d);
+  s.rivalPose = "hit";
+  s.rivalPoseT = 0;
+  s.hitstop = superHit ? 0.16 : 0.08;
+  s.shake = superHit ? 16 : 8;
+  s.flash = superHit ? 0.4 : 0.18;
+  if (s.rival.id === "moe" && !superHit) s.rival.tellMs = Math.max(700, s.rival.tellMs - 40);
+  if (s.rival.id === "pip") s.heat = Math.max(0, s.heat - 1);
+  const canKd = superHit || !s.rival.superOnlyKd;
+  if (canKd && (s.rivalHp <= 0 || (superHit && s.superWindow > 0))) {
+    knockdown(s, "rival");
+  } else if (superHit && s.superWindow <= 0) {
+    addFloater(s, "TOO EARLY!", "#ff8a1f");
+    s.rivalHp = Math.min(s.rivalMax, s.rivalHp + d * 0.5);
+  }
+}
+
+function knockdown(s: CombatState, who: "scrap" | "rival"): void {
+  s.phase = "knockdown";
+  s.kdWho = who;
+  s.count = 0;
+  s.countT = 0;
+  s.attack = null;
+  if (who === "rival") {
+    s.rivalPose = "knockdown";
+    s.rivalHp = 0;
+    s.stats.knockdownsDealt++;
+    s.rivalKd++;
+    if (s.rival.id === "magnus") s.phase2 = true;
+    addFloater(s, "DOWN!", "#ffe14a", 0.55, 0.32);
+  } else {
+    s.scrapPose = "knockdown";
+    s.scrapHp = 0;
+    s.stats.knockdownsTaken++;
+    s.scrapKd++;
+    addFloater(s, "SCRAP DOWN!", "#ff6a6a", 0.3, 0.55);
+  }
+}
+
+function getUp(s: CombatState, _save: SaveData): void {
+  if (!s.kdWho) return;
+  if (s.kdWho === "rival") {
+    if (s.rivalKd >= 3) {
+      endBout(s, "scrap", true);
+      return;
+    }
+    s.rivalHp = s.rivalMax * 0.42;
+    s.rivalPose = "dazed";
+  } else {
+    if (s.scrapKd >= 3) {
+      endBout(s, "rival", true);
+      return;
+    }
+    s.scrapHp = s.scrapMax * 0.45;
+    s.scrapPose = "dazed";
+    if (s.activeSupps.includes("adrenaline")) s.ko = Math.max(s.ko, 35);
+  }
+  s.phase = "fight";
+  s.kdWho = null;
+  s.idleT = 0.8;
+  s.message = "";
+}
+
+function endRound(s: CombatState): void {
+  if (s.hitsThisRound === 0) s.stats.noHitRounds++;
+  if (s.round >= 3) {
+    const scrapScore = s.scrapHp + s.rivalKd * 20;
+    const rivalScore = s.rivalHp + s.scrapKd * 20;
+    endBout(s, scrapScore >= rivalScore ? "scrap" : "rival", false);
+    return;
+  }
+  s.phase = "roundend";
+  s.message = "CORNER";
+}
+
+function endBout(s: CombatState, winner: "scrap" | "rival", tko: boolean): void {
+  s.phase = "boutend";
+  s.winner = winner;
+  s.stats.won = winner === "scrap";
+  s.stats.tko = tko;
+  s.stats.round = s.round;
+  s.stats.round1Ko = winner === "scrap" && s.round === 1 && tko;
+  s.stats.cleanKo = winner === "scrap" && tko && s.stats.hitsTaken === 0;
+  s.scrapPose = winner === "scrap" ? "victory" : "dazed";
+  s.rivalPose = winner === "rival" ? "victory" : "knockdown";
+  s.message = winner === "scrap" ? (tko ? "TKO!" : "DECISION!") : "YOU LOSE";
+}
+
+export function startRound(s: CombatState, save: SaveData): void {
+  s.round += s.phase === "roundend" ? 1 : 0;
+  s.phase = "fight";
+  s.clock = 90;
+  s.hitsThisRound = 0;
+  s.titanUsed = false;
+  s.firstDodgeRound = true;
+  s.stamina = s.staminaMax + (save.equipped.wraps === "gold-guard" ? 1 : 0);
+  s.scrapPose = "guard";
+  s.rivalPose = "idle";
+  s.idleT = 0.9;
+  s.message = `ROUND ${s.round}`;
+  s.attack = null;
+  if (s.saltsBoost) s.saltsBoost = true;
+}
+
+export function beginFight(s: CombatState): void {
+  s.phase = "fight";
+  s.message = "FIGHT!";
+  s.idleT = 0.7;
+}
+
+function defendOk(s: CombatState, _save: SaveData, action: Action): boolean {
+  const a = s.attack;
+  if (!a || a.feint) return false;
+  if (a.kind === "hazard") {
+    if (action === "dodgeL" && s.hazardX > 0.5) return true;
+    if (action === "dodgeR" && s.hazardX <= 0.5) return true;
+    return false;
+  }
+  if (a.height === "low" || a.kind === "sweep" || a.kind === "uppercut") {
+    if (action === "duck" || action === "blockLow") return action === "duck" || !a.unblockable;
+    if (action === "dodgeL" || action === "dodgeR") return true;
+    return false;
+  }
+  if (a.height === "overhead" || a.unblockable) {
+    if (action === "duck") return true;
+    if (a.side === "left" && action === "dodgeR") return true;
+    if (a.side === "right" && action === "dodgeL") return true;
+    if (a.side === "center" && (action === "dodgeL" || action === "dodgeR")) return true;
+    return false;
+  }
+  if (action === "block" && !a.unblockable) return true;
+  if (a.side === "left" && action === "dodgeR") return true;
+  if (a.side === "right" && action === "dodgeL") return true;
+  if (a.side === "center" && (action === "dodgeL" || action === "dodgeR" || action === "duck")) return true;
+  return false;
+}
+
+function applyDefense(s: CombatState, save: SaveData, action: Action): void {
+  const window = perfectWindow(save);
+  const remain = s.attackT;
+  let perfect = remain <= window + 0.08 && remain >= 0;
+  if (save.equipped.boots === "shadow-boots" && s.firstDodgeRound && (action === "dodgeL" || action === "dodgeR")) {
+    perfect = true;
+    s.firstDodgeRound = false;
+  }
+  s.defended = true;
+  s.perfect = perfect;
+  s.scrapPose = action === "duck" ? "duck" : action === "block" || action === "blockLow" ? (action === "blockLow" ? "blockLow" : "block") : action === "dodgeL" ? "dodgeL" : "dodgeR";
+  s.scrapPoseT = 0;
+  if (action === "block" || action === "blockLow") {
+    let chip = (s.attack?.damage ?? 6) * 0.28 * chipMul(save);
+    if (save.equipped.attire === "harbor" && (s.attack?.damage ?? 0) >= 15) chip *= 0.85;
+    s.scrapHp = Math.max(1, s.scrapHp - chip);
+    s.stamina = Math.max(0, s.stamina - 1);
+    fillKo(s, save, false);
+    addFloater(s, "BLOCK!", "#9ad8ff", 0.32, 0.5);
+  } else {
+    fillKo(s, save, perfect);
+    addFloater(s, perfect ? "PERFECT!" : "DODGE!", perfect ? "#ffe14a" : "#9ad8ff", 0.32, 0.5);
+    if (perfect) s.stats.perfects++;
+  }
+  if (s.rival.bout === 1) s.tutorial = "COUNTER NOW!";
+}
+
+export function handleAction(s: CombatState, save: SaveData, action: Action): void {
+  if (s.phase !== "fight") return;
+  s.lastPlayerMove = action;
+  if (action === "block" || action === "blockLow") return;
+
+  if (s.attack && s.rivalPose === "tell") {
+    if (s.attack.feint) {
+      if (action === "dodgeL" || action === "dodgeR" || action === "duck") {
+        addFloater(s, "FEINT!", "#c8c8c8", 0.5, 0.3);
+        s.scrapPose = action === "duck" ? "duck" : action === "dodgeL" ? "dodgeL" : "dodgeR";
+        s.scrapPoseT = 0;
+      }
+      return;
+    }
+    if (defendOk(s, save, action) && !s.defended) {
+      applyDefense(s, save, action);
+      return;
+    }
+  }
+
+  if (action === "dodgeL" || action === "dodgeR" || action === "duck") {
+    s.scrapPose = action === "duck" ? "duck" : action === "dodgeL" ? "dodgeL" : "dodgeR";
+    s.scrapPoseT = 0;
+    return;
+  }
+
+  if (action === "super") {
+    if (s.ko < 100) return;
+    s.ko = 0;
+    s.stats.usedSuper = true;
+    s.scrapPose = "super";
+    s.scrapPoseT = 0;
+    const good = s.superWindow > 0 || s.rival.bout === 1 || s.rivalPose === "stun";
+    if (good) {
+      addFloater(s, "KO!", "#ff8a1f", 0.55, 0.28);
+      hurtRival(s, save, 48 * superMul(save) * powerMul(save), true);
+    } else {
+      addFloater(s, "WHIFF!", "#ff8a1f");
+      s.superWindow = 0;
+    }
+    return;
+  }
+
+  if (action === "jabL" || action === "jabR" || action === "body") {
+    if (s.stamina <= 0) return;
+    s.stamina -= 1;
+    s.scrapPose = action === "body" ? "body" : action === "jabL" ? "punchL" : "punchR";
+    s.scrapPoseT = 0;
+    const countering = s.counterT > 0 || s.rivalPose === "stun";
+    if ((s.rival.id === "shen" || s.rival.id === "otto" || s.rival.id === "frost") && s.rivalPose === "tell" && s.attack?.kind === "counter") {
+      hurtScrap(s, save, 14);
+      addFloater(s, "COUNTERED!", "#ff6a6a", 0.4, 0.45);
+      return;
+    }
+    if (s.rival.id === "moe" && action !== "body" && s.rivalPose !== "stun") {
+      addFloater(s, "TRAY!", "#c8d0d8");
+      s.stamina = Math.max(0, s.stamina - 0.4);
+      return;
+    }
+    if (s.rival.id === "grimm" && action !== "body" && s.rivalPose === "guard") {
+      addFloater(s, "IRON WALL!", "#8a8e96");
+      return;
+    }
+    let dmg = (action === "body" ? 9 : 7) * powerMul(save);
+    if (countering) {
+      dmg *= 1.55 * counterMul(save);
+      if (s.saltsBoost) dmg *= 1.2;
+      fillKo(s, save, s.perfect);
+      addFloater(s, s.perfect ? "POW!" : "COUNTER!", s.perfect ? "#ffe14a" : "#ff8a1f");
+      s.rivalPose = "stun";
+      s.rivalPoseT = 0;
+      s.counterT = 0;
+      s.superWindow = 0.85 + stunBonus(save);
+      if (s.rival.bout === 1 && s.ko >= 100) s.tutorial = "TAP KO SUPER!";
+    } else {
+      dmg *= 0.45;
+      addFloater(s, "PAT", "#f4f4f4");
+    }
+    if (action === "body" && save.equipped.wraps === "coach-tape") dmg *= 1.1;
+    if (save.training.power >= 3 && (s.rival.id === "moe" || s.rival.id === "grimm")) dmg *= 1.15;
+    if (save.equipped.gloves === "chrome" && countering) dmg *= 1.1;
+    hurtRival(s, save, dmg, false);
+  }
+}
+
+export function updateCombat(s: CombatState, save: SaveData, dt: number, blocking: boolean): void {
+  if (s.hitstop > 0) {
+    s.hitstop -= dt;
+    return;
+  }
+  s.shake = Math.max(0, s.shake - dt * 28);
+  s.flash = Math.max(0, s.flash - dt);
+  s.tellFlash = Math.max(0, s.tellFlash - dt * 1.4);
+  s.spiceBlur = Math.max(0, s.spiceBlur - dt);
+  s.trashT = Math.max(0, s.trashT - dt);
+  s.scrapPoseT += dt;
+  s.rivalPoseT += dt;
+  s.counterT = Math.max(0, s.counterT - dt);
+  s.superWindow = Math.max(0, s.superWindow - dt);
+  s.hazardT = Math.max(0, s.hazardT - dt);
+  for (const f of s.floaters) f.life -= dt;
+  s.floaters = s.floaters.filter((f) => f.life > 0);
+
+  if (blocking && s.phase === "fight" && (s.scrapPose === "guard" || s.scrapPose === "idle" || s.scrapPose === "block" || s.scrapPose === "blockLow")) {
+    s.scrapPose = "block";
+  }
+
+  if (s.phase === "intro") return;
+
+  if (s.phase === "knockdown") {
+    s.phase = "count";
+    s.count = 1;
+    s.countT = 0;
+    s.message = "1";
+    return;
+  }
+
+  if (s.phase === "count") {
+    s.countT += dt;
+    if (s.countT >= 0.55) {
+      s.countT = 0;
+      s.count++;
+      s.message = String(s.count);
+      if (s.count >= 8 && s.kdWho === "scrap" && s.scrapKd < 3) {
+        getUp(s, save);
+      } else if (s.count >= 10) {
+        if (s.kdWho === "rival" && s.rivalKd >= 3) endBout(s, "scrap", true);
+        else if (s.kdWho === "scrap" && s.scrapKd >= 3) endBout(s, "rival", true);
+        else getUp(s, save);
+      } else if (s.count >= 7 && s.kdWho === "rival") {
+        getUp(s, save);
+      }
+    }
+    return;
+  }
+
+  if (s.phase !== "fight") return;
+
+  s.clock -= dt;
+  const regen = (s.activeSupps.includes("electro") ? 1.3 : 1) * (1 + save.training.stamina * 0.08);
+  s.stamina = Math.min(s.staminaMax, s.stamina + dt * 1.4 * regen);
+
+  if (s.scrapPoseT > dodgeRecover(save) && (s.scrapPose === "dodgeL" || s.scrapPose === "dodgeR" || s.scrapPose === "duck" || s.scrapPose === "punchL" || s.scrapPose === "punchR" || s.scrapPose === "body" || s.scrapPose === "hit" || s.scrapPose === "super")) {
+    s.scrapPose = blocking ? "block" : "guard";
+  }
+  if (s.rivalPoseT > 0.35 && (s.rivalPose === "hit" || s.rivalPose === "attack")) {
+    if (s.rivalPose === "hit") s.rivalPose = "stun";
+    else s.rivalPose = "idle";
+  }
+  const stunTime = 0.55 + stunBonus(save) - (save.equipped.wraps === "mesh" ? 0 : 0);
+  if (s.rivalPose === "stun" && s.rivalPoseT > stunTime) s.rivalPose = "idle";
+  if (s.scrapPose === "dazed" && s.scrapPoseT > (save.equipped.wraps === "mesh" ? 0.45 : 0.7)) s.scrapPose = "guard";
+
+  if (s.clock <= 0) {
+    endRound(s);
+    return;
+  }
+
+  if (s.rival.id === "shen" && !s.attack && s.rivalPose === "idle") {
+    s.rivalPose = "guard";
+  }
+
+  if (!s.attack) {
+    s.idleT -= dt;
+    if (s.rival.id === "shen") {
+      if (s.lastPlayerMove === "jabL" || s.lastPlayerMove === "jabR" || s.lastPlayerMove === "body") {
+        startTell(s, save);
+        s.lastPlayerMove = null;
+      }
+    } else if (s.idleT <= 0) {
+      startTell(s, save);
+    }
+    return;
+  }
+
+  s.attackT -= dt;
+  if (s.rivalPose === "tell" && s.attackT <= 0) {
+    if (s.attack.feint) {
+      addFloater(s, "FAKE!", "#c8c8c8", 0.55, 0.3);
+      s.attack = null;
+      s.rivalPose = "idle";
+      s.idleT = 0.35;
+      s.tellFlash = 0;
+      return;
+    }
+    s.rivalPose = "attack";
+    s.rivalPoseT = 0;
+    s.attackT = 0.22;
+    if (s.attack.kind === "hazard") {
+      s.hazardX = Math.random();
+      s.hazardT = 0.8;
+    }
+    if (!s.defended) {
+      if (blocking && !s.attack.unblockable && s.attack.height !== "overhead") {
+        applyDefense(s, save, s.attack.height === "low" ? "blockLow" : "block");
+      } else {
+        hurtScrap(s, save, s.attack.damage);
+        addFloater(s, "HIT!", "#ff6a6a", 0.35, 0.5);
+        if (s.rival.bout === 1) s.tutorial = "DODGE OR BLOCK!";
+      }
+    } else {
+      s.counterT = 0.7 + stunBonus(save);
+      s.superWindow = 0.9;
+      s.rivalPose = "stun";
+      if (s.hitsLeft > 1) {
+        s.hitsLeft--;
+        s.defended = false;
+        s.rivalPose = "tell";
+        s.attackT = tellDuration(s, save) * 0.7;
+        s.tellFlash = 1;
+      }
+    }
+    return;
+  }
+
+  if (s.rivalPose === "attack" && s.attackT <= 0) {
+    if (s.hitsLeft > 1 && !s.defended) {
+      s.hitsLeft--;
+      s.rivalPose = "tell";
+      s.attackT = tellDuration(s, save) * 0.65;
+      s.tellFlash = 1;
+      s.defended = false;
+      return;
+    }
+    if (s.defended) {
+      s.counterT = Math.max(s.counterT, 0.65);
+      s.superWindow = Math.max(s.superWindow, 0.85);
+    }
+    s.attack = null;
+    s.rivalPose = s.defended ? "stun" : "idle";
+    s.idleT = 0.55 + Math.random() * 0.4;
+    s.tellFlash = 0;
+  }
+}
+
+export function payout(s: CombatState, save: SaveData, firstClear: boolean): number {
+  const base = firstClear ? Math.round(100 + ((s.rival.bout - 1) * 600) / 19) + (s.rival.bout === 5 ? 120 : s.rival.bout === 10 ? 200 : s.rival.bout === 15 ? 300 : s.rival.bout === 20 ? 500 : 0) : 0;
+  let purse = s.stats.won ? (firstClear ? base : Math.round(baseOrFirst(s.rival.bout) * 0.3)) : Math.round(baseOrFirst(s.rival.bout) * 0.2);
+  if (s.stats.won) {
+    let bonus = 0;
+    if (s.stats.cleanKo) bonus += 0.15;
+    if (s.stats.round1Ko) bonus += 0.2;
+    bonus += Math.min(0.3, s.stats.noHitRounds * 0.1);
+    bonus = Math.min(0.55, bonus);
+    purse = Math.round(purse * (1 + bonus));
+    if (save.equipped.attire === "velvet") purse = Math.round(purse * 1.15);
+  }
+  if (s.practice && s.stats.won) purse = Math.max(purse, Math.round(baseOrFirst(s.rival.bout) * 0.3));
+  return purse;
+}
+
+function baseOrFirst(bout: number): number {
+  return Math.round(100 + ((bout - 1) * 600) / 19) + (bout === 5 ? 120 : bout === 10 ? 200 : bout === 15 ? 300 : bout === 20 ? 500 : 0);
+}
