@@ -1,19 +1,24 @@
 import type { AttackDef, AttackKind, Pose } from "../types";
 
-export const SCRAP_WINDUP = 0.05;
-export const SCRAP_EXTEND = 0.13;
+export const SCRAP_WINDUP = 0.11;
+export const SCRAP_EXTEND = 0.18;
 export const SCRAP_IMPACT = SCRAP_WINDUP + SCRAP_EXTEND;
-export const SCRAP_FOLLOW = 0.12;
+export const SCRAP_FOLLOW = 0.2;
 export const SCRAP_PUNCH_DUR = SCRAP_IMPACT + SCRAP_FOLLOW;
 
-export const SUPER_WINDUP = 0.07;
-export const SUPER_EXTEND = 0.16;
+export const SUPER_WINDUP = 0.14;
+export const SUPER_EXTEND = 0.22;
 export const SUPER_IMPACT = SUPER_WINDUP + SUPER_EXTEND;
-export const SUPER_FOLLOW = 0.14;
+export const SUPER_FOLLOW = 0.24;
 export const SUPER_DUR = SUPER_IMPACT + SUPER_FOLLOW;
 
-export const RIVAL_SWING = 0.4;
-export const RIVAL_IMPACT = 0.2;
+export const RIVAL_SWING = 0.62;
+export const RIVAL_IMPACT = 0.3;
+
+export const HIT_REACT = 0.46;
+export const KD_FALL = 0.7;
+export const GETUP_RISE = 0.5;
+export const COMBO_WINDOW = 1.2;
 
 export type ScrapSwingKind = "jabL" | "jabR" | "body" | "super";
 export type RivalOutcome = "pending" | "hit" | "block" | "dodge" | "whiff";
@@ -123,4 +128,23 @@ export function defenseOutcome(pose: Pose): RivalOutcome {
   if (pose === "dodgeL" || pose === "dodgeR" || pose === "duck") return "dodge";
   if (pose === "block" || pose === "blockLow") return "block";
   return "whiff";
+}
+
+export function knockdownFall(poseT: number): { reel: number; fall: number; laid: number } {
+  const reel = clamp(poseT / 0.16, 0, 1);
+  const fall = easeOutCubic(clamp((poseT - 0.1) / Math.max(0.001, KD_FALL - 0.1), 0, 1));
+  const laid = poseT >= KD_FALL ? 1 : fall;
+  return { reel, fall, laid };
+}
+
+export function getUpRise(poseT: number): number {
+  return easeOutCubic(clamp(poseT / GETUP_RISE, 0, 1));
+}
+
+export function comboMeterGain(combo: number, counter: boolean, perfect: boolean): number {
+  const streak = Math.max(1, combo);
+  let add = 8 + streak * 4;
+  if (counter) add += 9;
+  if (perfect) add += 6;
+  return add;
 }

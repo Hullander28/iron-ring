@@ -77,6 +77,8 @@ export function renderFight(
     s.attack,
     s.rivalOutcome,
     s.rivalGassed,
+    view.portrait,
+    w,
   );
 
   if (s.activeSupps.includes("focus") && s.rivalPose === "tell") {
@@ -85,7 +87,7 @@ export function renderFight(
     ctx.strokeRect(rivalX - rivalH * 0.28, rivalFeet - rivalH * 1.02, rivalH * 0.56, rivalH * 1.04);
   }
 
-  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save), s.scrapGassed);
+  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save), s.scrapGassed, view.portrait, w);
 
   if (s.scrapGassed && s.scrapPose !== "knockdown") {
     drawGassedFx(ctx, scrapX, scrapFeet, scrapH, t, "GASSED!", "#ff8a1f");
@@ -131,6 +133,10 @@ export function renderFight(
 
   if (s.phase === "count") {
     comicText(ctx, s.message, w * 0.5, h * 0.38, Math.max(48, h * 0.1), "#ffe14a", 0);
+  }
+
+  if (s.combo >= 2 && s.phase === "fight") {
+    comicText(ctx, `${s.combo}x COMBO!`, w * (view.portrait ? 0.5 : 0.34), h * (view.portrait ? 0.42 : 0.22), Math.max(22, h * 0.048), "#ffe14a", -0.08);
   }
 
   if (s.rivalPose === "hit" || s.scrapPose === "hit") {
