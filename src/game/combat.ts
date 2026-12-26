@@ -419,9 +419,6 @@ function landComboHit(s: CombatState, save: SaveData, counter: boolean): void {
   s.comboT = COMBO_WINDOW;
   s.comboBest = Math.max(s.comboBest, s.combo);
   fillMeter(s, save, comboMeterGain(s.combo, counter, s.perfect && counter));
-  if (s.combo >= 2) {
-    addFloater(s, `${s.combo}x COMBO!`, "#ffe14a", 0.5, 0.3);
-  }
 }
 
 function hurtScrap(s: CombatState, save: SaveData, dmg: number): void {
@@ -500,6 +497,8 @@ function knockdown(s: CombatState, who: "scrap" | "rival"): void {
   s.rivalOutcome = null;
   s.rivalResolved = false;
   s.holdDefense = false;
+  s.tutorial = "";
+  s.tellFlash = 0;
   s.shake = 18;
   s.flash = 0.42;
   if (who === "rival") {

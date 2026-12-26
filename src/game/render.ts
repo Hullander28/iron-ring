@@ -119,7 +119,8 @@ export function renderFight(
     comicText(ctx, f.text, px * w, py * h, Math.max(view.portrait ? 24 : 28, h * 0.07), f.color);
   }
 
-  if (s.tutorial && s.trashT <= 0) {
+  const showTell = s.tutorial && s.trashT <= 0 && s.phase === "fight";
+  if (showTell) {
     comicText(
       ctx,
       s.tutorial,
@@ -136,7 +137,7 @@ export function renderFight(
   }
 
   if (s.combo >= 2 && s.phase === "fight") {
-    comicText(ctx, `${s.combo}x COMBO!`, w * (view.portrait ? 0.5 : 0.34), h * (view.portrait ? 0.42 : 0.22), Math.max(22, h * 0.048), "#ffe14a", -0.08);
+    comicText(ctx, `${s.combo}x COMBO!`, w * (view.portrait ? 0.5 : 0.34), h * (view.portrait ? 0.27 : 0.2), Math.max(22, h * 0.048), "#ffe14a", -0.08);
   }
 
   if (s.rivalPose === "hit" || s.scrapPose === "hit") {

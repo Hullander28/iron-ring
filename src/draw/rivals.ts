@@ -80,18 +80,19 @@ export function drawRivalSprite(
   } else if (pose === "dazed") {
     const rise = getUpRise(poseT);
     if (rise < 1) {
-      dx -= (1 - rise) * (portrait ? 48 : 64);
-      dy -= (1 - rise) * height * (portrait ? 0.16 : 0.2);
-      rot = -(1 - rise) * (Math.PI / 2) * 0.96;
+      dx += (1 - rise) * (portrait ? 22 : -28);
+      dy += (1 - rise) * 6;
+      rot = -(1 - rise) * (Math.PI / 2);
     } else {
       dx += Math.sin(t * 16) * 7;
       rot = Math.sin(t * 14) * 0.08;
     }
   } else if (pose === "knockdown") {
     const kd = knockdownFall(poseT);
-    dx -= kd.reel * 12 + kd.fall * (portrait ? 48 : 64);
-    dy += kd.reel * 8 - kd.fall * height * (portrait ? 0.16 : 0.2);
-    rot = -kd.reel * 0.24 * (1 - kd.fall) - kd.fall * (Math.PI / 2) * 0.96;
+    dx -= kd.reel * 8;
+    dx += kd.fall * (portrait ? 22 : -28);
+    dy += kd.reel * 8 + kd.fall * 4;
+    rot = -kd.reel * 0.24 * (1 - kd.fall) - kd.fall * (Math.PI / 2);
     sx = 1.04;
     sy = 0.94;
   } else if (pose === "victory") {
@@ -105,13 +106,17 @@ export function drawRivalSprite(
     rot += 0.06 + Math.sin(t * 7) * 0.03;
   }
 
-  const laid = pose === "knockdown" || (pose === "dazed" && getUpRise(poseT) < 1);
+  const laidAmt =
+    pose === "knockdown" ? knockdownFall(poseT).fall : pose === "dazed" ? 1 - getUpRise(poseT) : 0;
+  const laid = laidAmt > 0.02;
   if (laid && viewW > 0) {
     const half = Math.max(baseW, baseH) * 0.52;
     dx = Math.max(half + 8, Math.min(viewW - half - 8, dx));
   }
 
-  drawGroundShadow(ctx, laid ? dx : x + sideShift, feetY + 4, laid ? baseH * 0.42 : baseW * 0.38, pose === "knockdown" ? 12 : 14);
+  const shadowRx = laid ? baseW * 0.38 + laidAmt * (baseH * 0.58 - baseW * 0.38) : baseW * 0.38;
+  const shadowRy = laid ? 12 + laidAmt * 7 : 14;
+  drawGroundShadow(ctx, laid ? dx : x + sideShift, feetY + 3, shadowRx, shadowRy);
 
   if (pose === "attack") {
     const prog = rivalSwingProgress(poseT);
@@ -134,12 +139,21 @@ export function drawRivalSprite(
   }
   if (pose === "knockdown") drawDust(ctx, dx, feetY, t, poseT);
 
+  const halfExtentY = laid
+    ? Math.abs(baseW * 0.5 * sx * Math.sin(rot)) + Math.abs(baseH * 0.5 * sy * Math.cos(rot))
+    : baseH * 0.5;
+  const standCy = dy - baseH * 0.5;
+  // Standing art is inset from the sprite edge, so rest the torso on the mat.
+  const floorCy = feetY - halfExtentY + baseW * 0.2;
+  const laidCy = standCy + (floorCy - standCy) * laidAmt;
+  const bodyHalf = halfExtentY;
+
   ctx.save();
   if (laid) {
-    ctx.translate(dx, dy - baseH * 0.4);
+    ctx.translate(dx, laidCy);
     ctx.rotate(rot);
     ctx.scale(sx, sy);
-    ctx.drawImage(img, -baseW / 2, -baseH * 0.6, baseW, baseH);
+    ctx.drawImage(img, -baseW / 2, -baseH * 0.5, baseW, baseH);
   } else {
     ctx.translate(dx, dy);
     ctx.rotate(rot);
@@ -174,10 +188,10 @@ export function drawRivalSprite(
     drawDazedStars(ctx, dx, dy - baseH - 8, t);
   }
   if (pose === "knockdown" && poseT > 0.42) {
-    drawDazedStars(ctx, dx - baseH * 0.28, dy - baseH * 0.42, t);
+    drawDazedStars(ctx, dx - baseH * 0.28, laidCy - bodyHalf - 6, t);
   }
   if (pose === "dazed" && getUpRise(poseT) < 1) {
-    drawDazedStars(ctx, dx - baseH * 0.22, dy - baseH * 0.4, t);
+    drawDazedStars(ctx, dx - baseH * 0.22, laidCy - bodyHalf - 4, t);
   }
 }
 
@@ -189,7 +203,7 @@ function drawGroundShadow(
   ry: number,
 ): void {
   ctx.save();
-  ctx.fillStyle = "rgba(8, 6, 12, 0.38)";
+  ctx.fillStyle = "rgba(8, 6, 12, 0.46)";
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
