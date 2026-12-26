@@ -1,6 +1,15 @@
 import { RIVALS } from "./data/roster";
 
-export type ScrapSprite = "scrap_guard" | "scrap_jab_l" | "scrap_jab_r" | "scrap_uppercut";
+export type ScrapFightSprite = "scrap_guard" | "scrap_jab_l" | "scrap_jab_r" | "scrap_uppercut";
+export type ScrapKdSprite = "scrap_kd_fall" | "scrap_kd_flat" | "scrap_kd_pushup" | "scrap_kd_rising";
+export type ScrapSprite = ScrapFightSprite | ScrapKdSprite;
+
+export const SCRAP_KD_SPRITES: ScrapKdSprite[] = [
+  "scrap_kd_fall",
+  "scrap_kd_flat",
+  "scrap_kd_pushup",
+  "scrap_kd_rising",
+];
 
 const cache = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<HTMLImageElement>>();
@@ -56,6 +65,7 @@ export function boutArtUrls(circuit: 1 | 2 | 3 | 4, rivalId: string): string[] {
     scrapSrc("scrap_jab_l"),
     scrapSrc("scrap_jab_r"),
     scrapSrc("scrap_uppercut"),
+    ...SCRAP_KD_SPRITES.map((pose) => scrapSrc(pose)),
     fighterSrc(rivalId),
     portraitSrc("scrap"),
     portraitSrc(rivalId),
@@ -68,6 +78,7 @@ export function allGameplayArtUrls(): string[] {
     scrapSrc("scrap_jab_l"),
     scrapSrc("scrap_jab_r"),
     scrapSrc("scrap_uppercut"),
+    ...SCRAP_KD_SPRITES.map((pose) => scrapSrc(pose)),
     portraitSrc("scrap"),
     arenaSrc(1),
     arenaSrc(2),

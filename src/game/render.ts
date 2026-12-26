@@ -87,9 +87,18 @@ export function renderFight(
     ctx.strokeRect(rivalX - rivalH * 0.28, rivalFeet - rivalH * 1.02, rivalH * 0.56, rivalH * 1.04);
   }
 
-  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save), s.scrapGassed, view.portrait, w);
+  drawScrapSprite(ctx, scrapX, scrapFeet, scrapH, s.scrapPose, s.scrapPoseT, t, scrapLook(save), s.scrapGassed, view.portrait, w, {
+    w,
+    h,
+    portrait: view.portrait,
+    compact: view.compact,
+    phase: s.phase,
+    count: s.count,
+    countT: s.countT,
+    scrapKd: s.scrapKd,
+  });
 
-  if (s.scrapGassed && s.scrapPose !== "knockdown") {
+  if (s.scrapGassed && s.scrapPose !== "knockdown" && s.scrapPose !== "dazed") {
     drawGassedFx(ctx, scrapX, scrapFeet, scrapH, t, "GASSED!", "#ff8a1f");
   }
   if (s.rivalGassed && s.rivalPose !== "knockdown") {
