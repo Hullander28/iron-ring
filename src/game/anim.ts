@@ -141,6 +141,26 @@ export function getUpRise(poseT: number): number {
   return easeOutCubic(clamp(poseT / GETUP_RISE, 0, 1));
 }
 
+export type ScrapKdStage = "fall" | "flat" | "pushup" | "rising";
+
+export function scrapKdStage(
+  pose: Pose,
+  poseT: number,
+  count: number,
+  scrapKd: number,
+): ScrapKdStage | null {
+  if (pose === "dazed" && getUpRise(poseT) < 1) return "rising";
+  if (pose !== "knockdown") return null;
+  if (poseT < KD_FALL) return "fall";
+  const ko = scrapKd >= 3;
+  if (ko) {
+    if (count >= 6 && count <= 7) return "pushup";
+    return "flat";
+  }
+  if (count >= 5) return "pushup";
+  return "flat";
+}
+
 export function comboMeterGain(combo: number, counter: boolean, perfect: boolean): number {
   const streak = Math.max(1, combo);
   let add = 8 + streak * 4;

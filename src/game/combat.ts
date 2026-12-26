@@ -14,6 +14,7 @@ import type { Action } from "../input";
 import {
   COMBO_WINDOW,
   HIT_REACT,
+  KD_FALL,
   RIVAL_IMPACT,
   RIVAL_SWING,
   comboMeterGain,
@@ -568,8 +569,8 @@ function endBout(s: CombatState, winner: "scrap" | "rival", tko: boolean): void 
   s.stats.cleanKo = winner === "scrap" && tko && s.stats.hitsTaken === 0;
   s.scrapPose = winner === "scrap" ? "victory" : "knockdown";
   s.rivalPose = winner === "rival" ? "victory" : "knockdown";
-  s.scrapPoseT = 0;
-  s.rivalPoseT = 0;
+  s.scrapPoseT = winner === "scrap" ? 0 : KD_FALL + 0.45;
+  s.rivalPoseT = winner === "rival" ? 0 : KD_FALL + 0.2;
   s.message = winner === "scrap" ? (tko ? "TKO!" : "DECISION!") : "YOU LOSE";
 }
 
@@ -904,6 +905,10 @@ export function updateCombat(
   if (s.phase === "intro") return;
 
   if (s.phase === "knockdown") {
+    const fallT = s.kdWho === "scrap" ? s.scrapPoseT : s.rivalPoseT;
+    if (fallT < KD_FALL) return;
+    s.shake = Math.max(s.shake, 14);
+    s.flash = Math.max(s.flash, 0.16);
     s.phase = "count";
     s.count = 1;
     s.countT = 0;
@@ -913,6 +918,16 @@ export function updateCombat(
 
   if (s.phase === "count") {
     s.countT += dt;
+    const scrapKo = s.kdWho === "scrap" && s.scrapKd >= 3;
+    const rivalKo = s.kdWho === "rival" && s.rivalKd >= 3;
+    if (s.count >= 10 && (scrapKo || rivalKo)) {
+      s.message = "KO!";
+      if (s.countT >= 0.9) {
+        if (scrapKo) endBout(s, "rival", true);
+        else endBout(s, "scrap", true);
+      }
+      return;
+    }
     if (s.countT >= 0.55) {
       s.countT = 0;
       s.count++;
@@ -920,9 +935,11 @@ export function updateCombat(
       if (s.count >= 8 && s.kdWho === "scrap" && s.scrapKd < 3) {
         getUp(s, save);
       } else if (s.count >= 10) {
-        if (s.kdWho === "rival" && s.rivalKd >= 3) endBout(s, "scrap", true);
-        else if (s.kdWho === "scrap" && s.scrapKd >= 3) endBout(s, "rival", true);
-        else getUp(s, save);
+        if (rivalKo) {
+          s.message = "KO!";
+        } else if (scrapKo) {
+          s.message = "KO!";
+        } else getUp(s, save);
       } else if (s.count >= 7 && s.kdWho === "rival") {
         getUp(s, save);
       }
