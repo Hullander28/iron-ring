@@ -47,6 +47,7 @@ function persist(): void {
 }
 
 function go(next: Screen): void {
+  if (screen === "fight" && next !== "fight") input.reset();
   screen = next;
   render();
 }
@@ -476,7 +477,6 @@ function bind(): void {
     audio.bell();
   });
   if (screen === "fight") {
-    input.bindFightControls(app);
     input.onDpad = (dir) => {
       const pad = app.querySelector("#dpad");
       pad?.classList.remove("up", "down", "left", "right");
@@ -486,6 +486,7 @@ function bind(): void {
         el.textContent = zone;
       });
     };
+    input.bindFightControls(app);
     app.querySelector("#dpad")?.addEventListener("pointerdown", () => audio.unlock());
     app.querySelector("#ko-btn")?.addEventListener("pointerdown", () => audio.unlock());
     app.querySelectorAll("[data-punch]").forEach((el) => {
@@ -533,16 +534,19 @@ function startLoop(): void {
         audio.whoosh();
       }
       if (input.consume("jabL")) {
-        if (handleAction(fight, save, "jabL") === "gassed") denyGassedPunch();
-        else audio.thud();
+        const jabL = handleAction(fight, save, "jabL");
+        if (jabL === "gassed") denyGassedPunch();
+        else if (jabL === "ok") audio.thud();
       }
       if (input.consume("jabR")) {
-        if (handleAction(fight, save, "jabR") === "gassed") denyGassedPunch();
-        else audio.thud();
+        const jabR = handleAction(fight, save, "jabR");
+        if (jabR === "gassed") denyGassedPunch();
+        else if (jabR === "ok") audio.thud();
       }
       if (input.consume("body")) {
-        if (handleAction(fight, save, "body") === "gassed") denyGassedPunch();
-        else audio.thud(true);
+        const body = handleAction(fight, save, "body");
+        if (body === "gassed") denyGassedPunch();
+        else if (body === "ok") audio.thud(true);
       }
       if (input.consume("super")) {
         const superResult = handleAction(fight, save, "super");
@@ -710,7 +714,7 @@ window.IronRing = {
   setCardio: (who, value) => {
     if (!fight) return null;
     if (who === "scrap") {
-      fight.stamina = Math.max(0, Math.min(fight.staminaMax, value));
+      fight.stamina = Math.max(0, Math.min(fight.staminaMax, Number.isFinite(value) ? value : 0));
       fight.scrapGassed = fight.stamina <= 0;
       fight.scrapCardioLock = 0;
     } else {

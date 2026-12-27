@@ -323,14 +323,14 @@ function gasRival(s: CombatState): void {
 
 function drainScrapCardio(s: CombatState, amt: number): void {
   if (amt <= 0 || s.scrapGassed) return;
-  s.stamina = Math.max(0, s.stamina - amt);
+  s.stamina = clampCardio(s.stamina - amt, s.staminaMax);
   s.scrapCardioLock = 0;
   if (s.stamina <= 0) gasScrap(s);
 }
 
 function drainRivalCardio(s: CombatState, amt: number): void {
   if (amt <= 0 || s.rivalGassed) return;
-  s.rivalStamina = Math.max(0, s.rivalStamina - amt);
+  s.rivalStamina = clampCardio(s.rivalStamina - amt, s.rivalStaminaMax);
   s.rivalCardioLock = 0;
   if (s.rivalStamina <= 0) gasRival(s);
 }
@@ -339,21 +339,46 @@ function scrapPunching(s: CombatState): boolean {
   return scrapPoseKind(s.scrapPose) !== null;
 }
 
+function clampCardio(value: number, max: number): number {
+  if (!Number.isFinite(max) || max <= 0) return 0;
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(max, value));
+}
+
+function cancelScrapSwing(s: CombatState): void {
+  s.scrapSwing = null;
+}
+
+function scrapSwingBusy(s: CombatState): boolean {
+  if (!s.scrapSwing || s.scrapSwing.resolved) return false;
+  if (!scrapPunching(s)) {
+    s.scrapSwing = null;
+    return false;
+  }
+  return true;
+}
+
 function tickCardio(s: CombatState, save: SaveData, dt: number, blocking: boolean): void {
+  s.staminaMax = Number.isFinite(s.staminaMax) && s.staminaMax > 0 ? s.staminaMax : 1;
+  s.rivalStaminaMax = Number.isFinite(s.rivalStaminaMax) && s.rivalStaminaMax > 0 ? s.rivalStaminaMax : 1;
+  s.stamina = clampCardio(s.stamina, s.staminaMax);
+  s.rivalStamina = clampCardio(s.rivalStamina, s.rivalStaminaMax);
   s.scrapCardioLock = Math.max(0, s.scrapCardioLock - dt);
   s.rivalCardioLock = Math.max(0, s.rivalCardioLock - dt);
   s.gassedDenyT = Math.max(0, s.gassedDenyT - dt);
+  if (s.stamina <= 0) gasScrap(s);
+  if (s.rivalStamina <= 0) gasRival(s);
 
   if (scrapCanRegen(scrapPunching(s), s.scrapPose === "hit")) {
-    s.stamina = Math.min(
-      s.staminaMax,
+    s.stamina = clampCardio(
       s.stamina + dt * scrapRegenRate(save, blocking, s.activeSupps, s.scrapGassed),
+      s.staminaMax,
     );
   }
 
   if (rivalCanRegen(s.rivalPose)) {
     const tiredMul = s.rivalGassed ? 1.15 : 1;
-    s.rivalStamina = Math.min(s.rivalStaminaMax, s.rivalStamina + dt * rivalRegenRate(s.rival) * tiredMul);
+    s.rivalStamina = clampCardio(s.rivalStamina + dt * rivalRegenRate(s.rival) * tiredMul, s.rivalStaminaMax);
   }
 
   if (s.scrapGassed && s.stamina >= recoverThreshold(s.staminaMax)) {
@@ -443,6 +468,7 @@ function hurtScrap(s: CombatState, save: SaveData, dmg: number): void {
   s.stats.hitsTaken++;
   s.hitsThisRound++;
   resetCombo(s);
+  cancelScrapSwing(s);
   s.scrapPose = "hit";
   s.scrapPoseT = 0;
   s.shake = 10;
@@ -543,6 +569,8 @@ function getUp(s: CombatState, _save: SaveData): void {
   }
   s.phase = "fight";
   s.kdWho = null;
+  s.scrapSwing = null;
+  s.holdDefense = false;
   s.idleT = restGap(s.rival, false);
   s.message = "";
 }
@@ -651,6 +679,7 @@ function applyDefense(s: CombatState, save: SaveData, action: Action): void {
   }
   s.defended = true;
   s.perfect = perfect;
+  cancelScrapSwing(s);
   s.scrapPose = action === "duck" ? "duck" : action === "block" || action === "blockLow" ? (action === "blockLow" ? "blockLow" : "block") : action === "dodgeL" ? "dodgeL" : "dodgeR";
   s.scrapPoseT = 0;
   s.holdDefense = true;
@@ -678,11 +707,13 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): Ac
   if (s.phase !== "fight") return "ignored";
   s.lastPlayerMove = action;
   if (action === "block" || action === "blockLow") return "ok";
+  if (s.scrapPose === "knockdown") return "ignored";
 
   if (s.attack && (s.rivalPose === "tell" || (s.rivalPose === "attack" && !s.rivalResolved))) {
     if (s.attack.feint) {
       if (action === "dodgeL" || action === "dodgeR" || action === "duck") {
         addFloater(s, "FEINT!", "#c8c8c8", 0.5, 0.3);
+        cancelScrapSwing(s);
         s.scrapPose = action === "duck" ? "duck" : action === "dodgeL" ? "dodgeL" : "dodgeR";
         s.scrapPoseT = 0;
         drainScrapCardio(s, DODGE_COST);
@@ -696,13 +727,15 @@ export function handleAction(s: CombatState, save: SaveData, action: Action): Ac
   }
 
   if (action === "dodgeL" || action === "dodgeR" || action === "duck") {
+    cancelScrapSwing(s);
     s.scrapPose = action === "duck" ? "duck" : action === "dodgeL" ? "dodgeL" : "dodgeR";
     s.scrapPoseT = 0;
     drainScrapCardio(s, DODGE_COST);
     return "ok";
   }
 
-  if (s.scrapSwing && !s.scrapSwing.resolved) return "ignored";
+  if (s.scrapPose === "hit") return "ignored";
+  if (scrapSwingBusy(s)) return "ignored";
 
   if (action === "super" || action === "jabL" || action === "jabR" || action === "body") {
     if (s.scrapGassed) {
@@ -905,6 +938,7 @@ export function updateCombat(
   if (s.phase === "intro") return;
 
   if (s.phase === "knockdown") {
+    tickCardio(s, save, dt, false);
     const fallT = s.kdWho === "scrap" ? s.scrapPoseT : s.rivalPoseT;
     if (fallT < KD_FALL) return;
     s.shake = Math.max(s.shake, 14);
@@ -917,6 +951,7 @@ export function updateCombat(
   }
 
   if (s.phase === "count") {
+    tickCardio(s, save, dt, false);
     s.countT += dt;
     const scrapKo = s.kdWho === "scrap" && s.scrapKd >= 3;
     const rivalKo = s.kdWho === "rival" && s.rivalKd >= 3;
@@ -964,6 +999,8 @@ export function updateCombat(
   if (s.scrapGassed && !s.attack && !s.rivalGassed) {
     s.idleT = Math.min(s.idleT, punishIdle(s.rival) + 0.18);
   }
+
+  if (s.scrapSwing && !s.scrapSwing.resolved && !scrapPunching(s)) cancelScrapSwing(s);
 
   const punchKind = scrapPoseKind(s.scrapPose);
   if (punchKind && s.scrapSwing && !s.scrapSwing.resolved && s.scrapPoseT >= scrapImpactAt(punchKind)) {

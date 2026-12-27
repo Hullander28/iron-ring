@@ -12,6 +12,22 @@ export type Action =
 
 export type DpadDir = "up" | "down" | "left" | "right" | null;
 
+function capturePointer(el: HTMLElement, pointerId: number): void {
+  try {
+    el.setPointerCapture(pointerId);
+  } catch {
+    // Some mobile browsers throw if the pointer is already gone.
+  }
+}
+
+function releasePointer(el: HTMLElement, pointerId: number): void {
+  try {
+    if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+  } catch {
+    // Capture may already be gone after pointercancel.
+  }
+}
+
 export class Input {
   held = new Set<Action>();
   pressed = new Set<Action>();
@@ -26,6 +42,12 @@ export class Input {
   attach(root: HTMLElement): void {
     window.addEventListener("keydown", (e) => this.onKey(e, true));
     window.addEventListener("keyup", (e) => this.onKey(e, false));
+    window.addEventListener("blur", () => this.reset());
+    window.addEventListener("pointerup", (e) => this.releaseTrackedPointer(e));
+    window.addEventListener("pointercancel", (e) => this.releaseTrackedPointer(e));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.reset();
+    });
     root.addEventListener("pointerdown", (e) => this.onPointer(e, root));
     window.addEventListener("mousedown", (e) => {
       if ((e.target as HTMLElement).closest("button, a, input, .shop, .menu, .overlay-ui, .pad-dock")) return;
@@ -38,7 +60,21 @@ export class Input {
     });
   }
 
+  reset(): void {
+    this.held.clear();
+    this.pressed.clear();
+    this.keys.clear();
+    this.pointerStart = null;
+    this.dpadPointer = null;
+    this.punchHeld.L = false;
+    this.punchHeld.R = false;
+    this.padHead = false;
+    this.padDown = false;
+    this.setDpad(null);
+  }
+
   bindFightControls(root: HTMLElement): void {
+    this.reset();
     const dpad = root.querySelector<HTMLElement>("#dpad");
     if (dpad) this.bindDpad(dpad);
     root.querySelectorAll<HTMLButtonElement>("[data-punch]").forEach((el) => {
@@ -46,18 +82,23 @@ export class Input {
       el.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        el.setPointerCapture(e.pointerId);
+        capturePointer(el, e.pointerId);
         this.punchHeld[side] = true;
         this.fire(this.bodyHeld() ? "body" : side === "L" ? "jabL" : "jabR");
         el.classList.add("hot");
       });
       const release = (e: PointerEvent) => {
+        if (!this.punchHeld[side] && e.type !== "lostpointercapture") return;
         this.punchHeld[side] = false;
         el.classList.remove("hot");
-        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        releasePointer(el, e.pointerId);
       };
       el.addEventListener("pointerup", release);
       el.addEventListener("pointercancel", release);
+      el.addEventListener("lostpointercapture", release);
+      el.addEventListener("pointerleave", (e) => {
+        if (!el.hasPointerCapture(e.pointerId)) release(e);
+      });
     });
     const superBtn = root.querySelector<HTMLButtonElement>("#ko-btn");
     superBtn?.addEventListener("pointerdown", (e) => {
@@ -120,7 +161,7 @@ export class Input {
       e.preventDefault();
       e.stopPropagation();
       this.dpadPointer = e.pointerId;
-      dpad.setPointerCapture(e.pointerId);
+      capturePointer(dpad, e.pointerId);
       apply(e);
     });
     dpad.addEventListener("pointermove", (e) => {
@@ -132,10 +173,24 @@ export class Input {
       if (this.dpadPointer !== e.pointerId) return;
       this.dpadPointer = null;
       this.setDpad(null);
-      if (dpad.hasPointerCapture(e.pointerId)) dpad.releasePointerCapture(e.pointerId);
+      releasePointer(dpad, e.pointerId);
     };
     dpad.addEventListener("pointerup", end);
     dpad.addEventListener("pointercancel", end);
+    dpad.addEventListener("lostpointercapture", end);
+    dpad.addEventListener("pointerleave", (e) => {
+      if (this.dpadPointer !== e.pointerId) return;
+      if (!dpad.hasPointerCapture(e.pointerId)) end(e);
+    });
+  }
+
+  private releaseTrackedPointer(e: PointerEvent): void {
+    if (this.dpadPointer === e.pointerId) {
+      this.dpadPointer = null;
+      this.setDpad(null);
+    }
+    this.punchHeld.L = false;
+    this.punchHeld.R = false;
   }
 
   private dirFromPoint(dpad: HTMLElement, x: number, y: number): DpadDir {
