@@ -1,4 +1,4 @@
-import { fighterSrc, getArt } from "../art";
+import { fighterSrc, getArt, rivalGuardSrc } from "../art";
 import { comicText, starBurst } from "../draw/primitives";
 import { arenaView, drawArena, drawHazardMark, drawSpotlightPulse, drawVignette } from "../draw/rings";
 import { drawGassedFx } from "../draw/gassed";
@@ -42,10 +42,10 @@ export function renderFight(
   const bubbleRoom = view.portrait ? 80 : 0;
   const rivalH = view.portrait
     ? Math.min(h * 0.4, Math.max(h * 0.34, h - hudSafe - bubbleRoom - 78))
-    : h * (view.compact ? 0.62 : 0.62);
+    : h * (view.compact ? 0.48 : 0.62);
   const scrapH = h * (view.portrait ? 0.38 : view.compact ? 0.5 : 0.74);
-  const shift = s.rival.id === "zippy" || s.rival.id === "ruby" ? Math.sin(t * 3) * (view.portrait ? 14 : 26) : 0;
-  const rivalImg = getArt(fighterSrc(s.rival.id));
+  const shift = 0;
+  const rivalImg = getArt(rivalGuardSrc(s.rival.id)) ?? getArt(fighterSrc(s.rival.id));
   const rivalHalf = rivalImg ? (rivalH * rivalImg.naturalWidth) / rivalImg.naturalHeight / 2 : rivalH * 0.32;
   let rivalX = Math.min(w - rivalHalf - 8, Math.max(rivalHalf + 8, w * (view.portrait ? 0.74 : 0.66)));
   const scrapDown =
@@ -100,6 +100,11 @@ export function renderFight(
     s.rivalGassed,
     view.portrait,
     w,
+    scrapX,
+    scrapH,
+    scrapDown,
+    s.tellDur,
+    scrapFeet,
   );
 
   if (s.activeSupps.includes("focus") && s.rivalPose === "tell") {
@@ -220,7 +225,7 @@ function drawSpeechBubble(
   portrait: boolean,
   compact: boolean,
 ): void {
-  const img = getArt(fighterSrc(rivalId));
+  const img = getArt(rivalGuardSrc(rivalId)) ?? getArt(fighterSrc(rivalId));
   const aspect = img ? img.naturalWidth / img.naturalHeight : 0.52;
   const rivalW = rivalH * aspect;
   const rivalLeft = rivalX - rivalW * 0.5;

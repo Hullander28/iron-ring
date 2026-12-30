@@ -1,4 +1,5 @@
 import { RIVALS } from "./data/roster";
+import { rivalClipIds } from "./data/rivalClips";
 
 export type ScrapStandSprite =
   | "scrap_guard"
@@ -120,6 +121,22 @@ export function fighterSrc(id: string): string {
   return `./art/gameplay/fighters/${id}.png`;
 }
 
+export function rivalGuardSrc(id: string): string {
+  return `./art/gameplay/rivals/${id}/guard.png`;
+}
+
+export function rivalFrameSrc(id: string, clip: string, frame: 1 | 2 | 3 | 4): string {
+  return `./art/gameplay/rivals/${id}/${clip}_${frame}.png`;
+}
+
+export function rivalBoutArtUrls(id: string): string[] {
+  const urls = [rivalGuardSrc(id)];
+  for (const clip of rivalClipIds(id)) {
+    urls.push(rivalFrameSrc(id, clip, 1), rivalFrameSrc(id, clip, 2), rivalFrameSrc(id, clip, 3), rivalFrameSrc(id, clip, 4));
+  }
+  return urls;
+}
+
 export function portraitSrc(id: string): string {
   return `./art/gameplay/portraits/${id}.png`;
 }
@@ -161,6 +178,7 @@ export function boutArtUrls(circuit: 1 | 2 | 3 | 4, rivalId: string): string[] {
     arenaSrc(circuit),
     ...SCRAP_FIGHT_SPRITES.map((pose) => scrapSrc(pose)),
     fighterSrc(rivalId),
+    ...rivalBoutArtUrls(rivalId),
     portraitSrc("scrap"),
     portraitSrc(rivalId),
   ];
