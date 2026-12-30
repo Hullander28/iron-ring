@@ -129,11 +129,19 @@ export function rivalFrameSrc(id: string, clip: string, frame: 1 | 2 | 3 | 4): s
   return `./art/gameplay/rivals/${id}/${clip}_${frame}.png`;
 }
 
+export const RIVAL_KD_FRAMES = ["kd_fall_1", "kd_fall_2", "kd_fall_3", "kd_flat", "kd_pushup", "kd_knee", "kd_rising"] as const;
+export type RivalKdFrame = (typeof RIVAL_KD_FRAMES)[number];
+
+export function rivalKdSrc(id: string, frame: RivalKdFrame): string {
+  return `./art/gameplay/rivals/${id}/${frame}.png`;
+}
+
 export function rivalBoutArtUrls(id: string): string[] {
   const urls = [rivalGuardSrc(id)];
   for (const clip of rivalClipIds(id)) {
     urls.push(rivalFrameSrc(id, clip, 1), rivalFrameSrc(id, clip, 2), rivalFrameSrc(id, clip, 3), rivalFrameSrc(id, clip, 4));
   }
+  for (const frame of RIVAL_KD_FRAMES) urls.push(rivalKdSrc(id, frame));
   return urls;
 }
 

@@ -100,6 +100,7 @@ export interface CombatState {
   attackT: number;
   tellDur: number;
   hitsLeft: number;
+  hitIndex: number;
   defended: boolean;
   perfect: boolean;
   counterT: number;
@@ -181,6 +182,7 @@ export function createFight(bout: number, save: SaveData, practice: boolean, sup
     attackT: 0,
     tellDur: rival.tellMs / 1000,
     hitsLeft: 0,
+    hitIndex: 0,
     defended: false,
     perfect: false,
     counterT: 0,
@@ -277,6 +279,7 @@ function startTell(s: CombatState, save: SaveData): void {
   s.tellDur = tellDuration(s, save) * (s.attack.tellScale ?? 1);
   s.attackT = s.tellDur;
   s.hitsLeft = comboHits(s);
+  s.hitIndex = 0;
   s.defended = false;
   s.perfect = false;
   s.rivalPose = "tell";
@@ -527,7 +530,7 @@ function knockdown(s: CombatState, who: "scrap" | "rival"): void {
   s.tutorial = "";
   s.tellFlash = 0;
   s.shake = 18;
-  s.flash = 0.42;
+  s.flash = 0.14;
   if (who === "rival") {
     s.rivalPose = "knockdown";
     s.rivalPoseT = 0;
@@ -946,7 +949,7 @@ export function updateCombat(
     const fallT = s.kdWho === "scrap" ? s.scrapPoseT : s.rivalPoseT;
     if (fallT < KD_FALL) return;
     s.shake = Math.max(s.shake, 14);
-    s.flash = Math.max(s.flash, 0.16);
+    s.flash = Math.max(s.flash, 0.05);
     s.phase = "count";
     s.count = 1;
     s.countT = 0;
@@ -1110,6 +1113,7 @@ export function updateCombat(
     }
     if (s.hitsLeft > 1 && !s.defended) {
       s.hitsLeft--;
+      s.hitIndex++;
       s.rivalPose = "tell";
       s.rivalPoseT = 0;
       s.attackT = tellDuration(s, save) * (s.rival.circuit >= 3 ? 0.62 : 0.7);
@@ -1122,6 +1126,7 @@ export function updateCombat(
     }
     if (s.hitsLeft > 1 && s.defended) {
       s.hitsLeft--;
+      s.hitIndex++;
       s.defended = false;
       s.rivalPose = "tell";
       s.rivalPoseT = 0;

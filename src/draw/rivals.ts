@@ -1,7 +1,7 @@
-import { fighterSrc, getArt, rivalFrameSrc, rivalGuardSrc, scrapSrc } from "../art";
-import { rivalClipFor } from "../data/rivalClips";
+import { fighterSrc, getArt, rivalFrameSrc, rivalGuardSrc, rivalKdSrc, scrapSrc, type RivalKdFrame } from "../art";
+import { rivalShownClip } from "../data/rivalClips";
 import { RIVAL_TELLS } from "../data/rivalTells";
-import { getUpRise, knockdownFall } from "../game/anim";
+import { GETUP_RISE, KD_FALL, clamp, getUpRise, rivalKdStage, type RivalKdStage } from "../game/anim";
 import { rivalFrameFor, type RivalFrame } from "../game/rivalAnim";
 import type { AttackDef, Pose, Rival } from "../types";
 import { starBurst } from "./primitives";
@@ -39,12 +39,29 @@ export function drawRivalSprite(
   scrapDown = false,
   tellDur = 1,
   scrapFeet = 0,
+  hitIndex = 0,
+  _count = 0,
+  viewH = 0,
+  compact = false,
 ): void {
   const guard = getArt(rivalGuardSrc(rival.id)) ?? getArt(fighterSrc(rival.id));
   if (!guard) return;
 
+  const kdStage = scrapDown ? null : rivalKdStage(pose, poseT);
+  if (kdStage && viewW > 0 && viewH > 0) {
+    drawRivalKnockdown(ctx, rival.id, x, height, poseT, t, kdStage, {
+      w: viewW,
+      h: viewH,
+      portrait,
+      compact,
+      scrapX,
+      scrapH,
+    });
+    return;
+  }
+
   const frame = rivalFrameFor(pose, poseT, tellDur, attack, scrapDown);
-  const clip = rivalClipFor(rival.id, attack?.id);
+  const clip = rivalShownClip(rival.id, attack?.id, hitIndex);
   const punch =
     frame !== "guard" && clip ? getArt(rivalFrameSrc(rival.id, clip, frame)) : null;
   const img = punch ?? guard;
@@ -65,18 +82,7 @@ export function drawRivalSprite(
   } else if (!scrapDown && pose === "stun") {
     dx += Math.sin(t * 16) * 5;
   } else if (!scrapDown && pose === "dazed") {
-    const rise = getUpRise(poseT);
-    if (rise < 1) {
-      dx += (1 - rise) * (portrait ? 22 : -28);
-      rot = -(1 - rise) * (Math.PI / 2);
-    } else {
-      dx += Math.sin(t * 16) * 5;
-    }
-  } else if (pose === "knockdown") {
-    const kd = knockdownFall(poseT);
-    dx -= kd.reel * 8;
-    dx += kd.fall * (portrait ? 22 : -28);
-    rot = -kd.reel * 0.24 * (1 - kd.fall) - kd.fall * (Math.PI / 2);
+    dx += Math.sin(t * 16) * 5;
   } else if (pose === "victory") {
     dy -= 8 + Math.abs(Math.sin(t * 6)) * 6;
   }
@@ -93,47 +99,22 @@ export function drawRivalSprite(
     rot += 0.04;
   }
 
-  const laidAmt =
-    pose === "knockdown" ? knockdownFall(poseT).fall : pose === "dazed" && !scrapDown ? 1 - getUpRise(poseT) : 0;
-  const laid = laidAmt > 0.02;
-  if (laid && viewW > 0) {
-    const half = Math.max(drawW, drawH) * 0.52;
-    dx = Math.max(half + 8, Math.min(viewW - half - 8, dx));
-  }
-
   const footX = dx + (metrics.footU - 0.5) * drawW;
-  const shadowRx = laid ? drawW * 0.38 + laidAmt * (drawH * 0.5 - drawW * 0.38) : drawW * 0.36;
-  const shadowRy = laid ? 12 + laidAmt * 7 : 13;
-  drawGroundShadow(ctx, laid ? dx : footX, feetY + 3, shadowRx, shadowRy);
-
-  if (pose === "knockdown") drawDust(ctx, dx, feetY, t, poseT);
-
-  const halfExtentY = laid
-    ? Math.abs(drawW * 0.5 * Math.sin(rot)) + Math.abs(drawH * 0.5 * Math.cos(rot))
-    : drawH * 0.5;
-  const standCy = dy - drawH * 0.5;
-  const floorCy = feetY - halfExtentY + drawW * 0.16;
-  const laidCy = standCy + (floorCy - standCy) * laidAmt;
+  drawGroundShadow(ctx, footX, feetY + 3, drawW * 0.36, 13);
 
   ctx.save();
-  if (laid) {
-    ctx.translate(dx, laidCy);
-    ctx.rotate(rot);
-    ctx.drawImage(img, -drawW / 2, -drawH * 0.5, drawW, drawH);
-  } else {
-    const left = dx - metrics.footU * drawW;
-    const top = dy - metrics.footV * drawH;
-    ctx.translate(dx, dy);
-    ctx.rotate(rot);
-    if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
-    else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
-    ctx.drawImage(img, left - dx, top - dy, drawW, drawH);
-    ctx.filter = "none";
-  }
+  const left = dx - metrics.footU * drawW;
+  const top = dy - metrics.footV * drawH;
+  ctx.translate(dx, dy);
+  ctx.rotate(rot);
+  if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+  else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
+  ctx.drawImage(img, left - dx, top - dy, drawW, drawH);
+  ctx.filter = "none";
   ctx.restore();
 
   if (!scrapDown && pose === "tell" && attack) {
-    const glove = tellGlove(metrics, attack, frame, rival.id, clip);
+    const glove = tellGlove(metrics, frame, rival.id, clip);
     const left = dx - metrics.footU * drawW;
     const top = dy - metrics.footV * drawH;
     const gleamX = left + glove.u * drawW;
@@ -156,14 +137,125 @@ export function drawRivalSprite(
     drawSweat(ctx, dx, dy - drawH * 0.78, t);
   }
 
-  if (!scrapDown && (pose === "stun" || (pose === "dazed" && getUpRise(poseT) >= 1))) {
+  if (!scrapDown && (pose === "stun" || pose === "dazed")) {
     drawDazedStars(ctx, dx, dy - drawH - 8, t);
   }
-  if (pose === "knockdown" && poseT > 0.42) {
-    drawDazedStars(ctx, dx - drawH * 0.28, laidCy - halfExtentY - 6, t);
+}
+
+type RivalKdView = {
+  w: number;
+  h: number;
+  portrait: boolean;
+  compact: boolean;
+  scrapX: number;
+  scrapH: number;
+};
+
+function rivalKdSprite(stage: RivalKdStage, poseT: number): RivalKdFrame {
+  if (stage === "fall") {
+    const u = clamp(poseT / KD_FALL, 0, 1);
+    if (u < 0.28) return "kd_fall_1";
+    if (u < 0.52) return "kd_fall_2";
+    if (u < 0.84) return "kd_fall_3";
+    return "kd_flat";
   }
-  if (!scrapDown && pose === "dazed" && getUpRise(poseT) < 1) {
-    drawDazedStars(ctx, dx - drawH * 0.22, laidCy - halfExtentY - 4, t);
+  if (stage === "flat") return "kd_flat";
+  if (stage === "pushup") return "kd_pushup";
+  if (stage === "knee") return "kd_knee";
+  return "kd_rising";
+}
+
+function drawRivalKnockdown(
+  ctx: CanvasRenderingContext2D,
+  rivalId: string,
+  standX: number,
+  standH: number,
+  poseT: number,
+  t: number,
+  stage: RivalKdStage,
+  view: RivalKdView,
+): void {
+  const sprite = rivalKdSprite(stage, poseT);
+  const img = getArt(rivalKdSrc(rivalId, sprite));
+  if (!img) return;
+  const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const matY = view.compact ? view.h * 0.9 : view.portrait ? view.h * 0.94 : view.h * 0.93;
+  const top = view.h * (view.portrait ? 0.155 : view.compact ? 0.16 : 0.11);
+  const maxH = Math.max(48, matY - top);
+  const wide = sprite === "kd_flat" || sprite === "kd_pushup" || (sprite === "kd_fall_3" && aspect > 1.45);
+  let drawH: number;
+  let drawW: number;
+  if (wide) {
+    const cap = view.w * (view.portrait ? 0.5 : view.compact ? 0.4 : 0.42);
+    drawW = Math.min(view.w - 16, cap);
+    drawH = drawW / aspect;
+    const hCap = maxH * (view.portrait ? 0.28 : 0.46);
+    if (drawH > hCap) {
+      drawH = hCap;
+      drawW = drawH * aspect;
+    }
+  } else if (sprite === "kd_knee") {
+    drawH = Math.min(standH * 0.78, maxH * 0.72);
+    drawW = drawH * aspect;
+  } else {
+    drawH = Math.min(standH * 0.98, maxH * 0.92);
+    drawW = drawH * aspect;
+    const wCap = view.w * (view.portrait ? 0.46 : 0.36);
+    if (drawW > wCap) {
+      drawW = wCap;
+      drawH = drawW / aspect;
+    }
+  }
+
+  const scrapRight = view.scrapX + view.scrapH * 0.34;
+  const minLeft = Math.max(8, scrapRight + 10);
+  const maxRight = view.w - 8;
+  if (drawW > maxRight - minLeft) {
+    drawW = Math.max(40, maxRight - minLeft);
+    drawH = drawW / aspect;
+  }
+  const preferX = wide
+    ? view.w * (view.portrait ? 0.64 : view.compact ? 0.7 : 0.68)
+    : standX;
+  let dx = clamp(preferX, minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+  if (stage === "fall") {
+    const u = clamp(poseT / KD_FALL, 0, 1);
+    dx = clamp(dx + u * (view.portrait ? 8 : 14), minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+  } else if (stage === "rising") {
+    const rise = getUpRise(poseT);
+    dx = clamp(preferX + (standX - preferX) * rise, minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+  } else if (stage === "pushup") {
+    dx += Math.sin(t * 16) * 1.1;
+  }
+
+  const footV = spriteMetrics(img).footV;
+  let dy = matY + drawH * (1 - footV);
+  if (stage === "fall" && sprite !== "kd_fall_1" && sprite !== "kd_flat") {
+    const u = clamp(poseT / KD_FALL, 0, 1);
+    const drop = clamp(u / 0.78, 0, 1);
+    dy -= (1 - drop) * (view.compact ? 22 : view.portrait ? 28 : 36);
+  }
+
+  const planted = stage !== "fall" || poseT > KD_FALL * 0.7;
+  if (planted && sprite !== "kd_flat" && sprite !== "kd_pushup") {
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 6, 12, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(dx, matY + 1, drawW * 0.28, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (stage === "fall") drawDust(ctx, dx, matY, t, poseT);
+
+  ctx.save();
+  ctx.drawImage(img, dx - drawW * 0.5, dy - drawH, drawW, drawH);
+  ctx.restore();
+
+  if (stage === "flat" || stage === "fall") {
+    drawDazedStars(ctx, dx - drawW * 0.28, dy - drawH - 4, t);
+  } else if (stage !== "rising" || poseT < GETUP_RISE) {
+    drawDazedStars(ctx, dx, dy - drawH - 6, t);
   }
 }
 
@@ -253,7 +345,6 @@ function reachShift(
 
 function tellGlove(
   metrics: SpriteMetrics,
-  attack: AttackDef,
   frame: RivalFrame,
   rivalId: string,
   clip: string | null,
@@ -262,8 +353,6 @@ function tellGlove(
     const anchored = RIVAL_TELLS[`${rivalId}/${clip}/${frame}`];
     if (anchored) return anchored;
   }
-  if (attack.side === "right" && frame !== 3) return metrics.right;
-  if (attack.side === "left") return metrics.left;
   return metrics.lead;
 }
 

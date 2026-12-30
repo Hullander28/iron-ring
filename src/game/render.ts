@@ -105,6 +105,10 @@ export function renderFight(
     scrapDown,
     s.tellDur,
     scrapFeet,
+    s.hitIndex,
+    s.count,
+    h,
+    view.compact,
   );
 
   if (s.activeSupps.includes("focus") && s.rivalPose === "tell") {

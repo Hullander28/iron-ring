@@ -22,11 +22,55 @@ export const RIVAL_CLIPS: Record<string, Record<string, string>> = {
   magnus: { breaker: "breaker", hookL: "hookL", hookR: "hookR", body: "body", feint: "feint" },
 };
 
+/** Extra clips that are not an attack id, loaded with the bout. */
+export const RIVAL_EXTRA_CLIPS: Record<string, string[]> = {
+  pip: ["flurryB"],
+};
+
+/**
+ * Odd hits of a multi-hit sequence show the opposite arm.
+ * Dodge side stays on the original attack; only the drawn clip changes.
+ * Each alt is the other arm from that attack's first-hit clip.
+ */
+export const RIVAL_ALT_CLIPS: Record<string, Record<string, string>> = {
+  benny: { hayL: "hayR", hayR: "hayL", dbl: "hayR", lunge: "hayR", body: "hayR" },
+  zippy: { hookL: "hookR", hookR: "hookL", skip: "hookR", sweep: "hookR" },
+  moe: { swing: "tray", belly: "swing", tray: "swing" },
+  ruby: { dashL: "dashR", dashR: "dashL", glide: "dashR", skate: "dashR" },
+  bertha: { slam: "bodyR", bodyL: "bodyR", bodyR: "bodyL", rush: "bodyR" },
+  hank: { hookL: "hookR", hookR: "hookL", rope: "hookR", barge: "hookR", body: "hookL" },
+  pete: { hookL: "hookR", hookR: "hookL", cape: "hookR", body: "hookR" },
+  pip: { flurry: "flurryB", upper: "flurryB", spice: "flurryB" },
+  rita: { wreck: "hammer", hammer: "wreck", pound: "wreck" },
+  vance: { flurry: "back", back: "flurry", body: "back" },
+  cometa: { diveL: "diveR", diveR: "diveL", spring: "diveR", body: "diveL" },
+  bea: { beat: "body", bass: "body", body: "bass" },
+  frost: { thrust: "body", riposte: "body", freeze: "body", body: "freeze" },
+  biggs: { shout: "callR", hay: "callL", callL: "callR", callR: "callL", body: "callR" },
+  otto: { combo: "delay", delay: "body", stance: "delay", body: "delay" },
+  shen: { wait: "palm", palm: "throw", throw: "palm", combo: "throw", body: "throw" },
+  cinder: { hookL: "hookR", hookR: "hookL", slam: "hookR", embers: "hookL", body: "hookL" },
+  shade: { copyL: "copyR", copyR: "copyL", upper: "copyR", shadow: "copyR" },
+  grimm: { smash: "chain", chain: "wall", wall: "chain", body: "chain" },
+  magnus: { breaker: "hookR", hookL: "hookR", hookR: "hookL", body: "hookR" },
+};
+
 export function rivalClipIds(rivalId: string): string[] {
-  return Object.values(RIVAL_CLIPS[rivalId] ?? {});
+  const clips = Object.values(RIVAL_CLIPS[rivalId] ?? {});
+  for (const extra of RIVAL_EXTRA_CLIPS[rivalId] ?? []) {
+    if (!clips.includes(extra)) clips.push(extra);
+  }
+  return clips;
 }
 
 export function rivalClipFor(rivalId: string, attackId: string | undefined): string | null {
   if (!attackId) return null;
   return RIVAL_CLIPS[rivalId]?.[attackId] ?? null;
+}
+
+export function rivalShownClip(rivalId: string, attackId: string | undefined, hitIndex: number): string | null {
+  const base = rivalClipFor(rivalId, attackId);
+  if (!base || !attackId) return base;
+  if (hitIndex % 2 === 0) return base;
+  return RIVAL_ALT_CLIPS[rivalId]?.[attackId] ?? base;
 }
