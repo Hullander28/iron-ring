@@ -1,14 +1,112 @@
 import { RIVALS } from "./data/roster";
 
-export type ScrapFightSprite = "scrap_guard" | "scrap_jab_l" | "scrap_jab_r" | "scrap_uppercut";
-export type ScrapKdSprite = "scrap_kd_fall" | "scrap_kd_flat" | "scrap_kd_pushup" | "scrap_kd_rising";
+export type ScrapStandSprite =
+  | "scrap_guard"
+  | "scrap_dodge_l"
+  | "scrap_dodge_r"
+  | "scrap_duck"
+  | "scrap_block"
+  | "scrap_block_low"
+  | "scrap_hit"
+  | "scrap_dazed";
+
+export type ScrapPunchSprite =
+  | "scrap_jab_l_1"
+  | "scrap_jab_l_2"
+  | "scrap_jab_l_3"
+  | "scrap_jab_l_4"
+  | "scrap_jab_l_5"
+  | "scrap_jab_l_6"
+  | "scrap_jab_l_7"
+  | "scrap_jab_r_1"
+  | "scrap_jab_r_2"
+  | "scrap_jab_r_3"
+  | "scrap_jab_r_4"
+  | "scrap_jab_r_5"
+  | "scrap_jab_r_6"
+  | "scrap_jab_r_7"
+  | "scrap_body_1"
+  | "scrap_body_2"
+  | "scrap_body_3"
+  | "scrap_body_4"
+  | "scrap_body_5"
+  | "scrap_body_6"
+  | "scrap_body_7"
+  | "scrap_super_1"
+  | "scrap_super_2"
+  | "scrap_super_3"
+  | "scrap_super_4"
+  | "scrap_super_5"
+  | "scrap_super_6"
+  | "scrap_super_7";
+
+export type ScrapFightSprite = ScrapStandSprite | ScrapPunchSprite;
+export type ScrapKdSprite =
+  | "scrap_kd_fall_1"
+  | "scrap_kd_fall_2"
+  | "scrap_kd_fall_3"
+  | "scrap_kd_flat"
+  | "scrap_kd_pushup"
+  | "scrap_kd_knee"
+  | "scrap_kd_rising";
 export type ScrapSprite = ScrapFightSprite | ScrapKdSprite;
 
+export const SCRAP_STAND_SPRITES: ScrapStandSprite[] = [
+  "scrap_guard",
+  "scrap_dodge_l",
+  "scrap_dodge_r",
+  "scrap_duck",
+  "scrap_block",
+  "scrap_block_low",
+  "scrap_hit",
+  "scrap_dazed",
+];
+
+export const SCRAP_PUNCH_SPRITES: ScrapPunchSprite[] = [
+  "scrap_jab_l_1",
+  "scrap_jab_l_2",
+  "scrap_jab_l_3",
+  "scrap_jab_l_4",
+  "scrap_jab_l_5",
+  "scrap_jab_l_6",
+  "scrap_jab_l_7",
+  "scrap_jab_r_1",
+  "scrap_jab_r_2",
+  "scrap_jab_r_3",
+  "scrap_jab_r_4",
+  "scrap_jab_r_5",
+  "scrap_jab_r_6",
+  "scrap_jab_r_7",
+  "scrap_body_1",
+  "scrap_body_2",
+  "scrap_body_3",
+  "scrap_body_4",
+  "scrap_body_5",
+  "scrap_body_6",
+  "scrap_body_7",
+  "scrap_super_1",
+  "scrap_super_2",
+  "scrap_super_3",
+  "scrap_super_4",
+  "scrap_super_5",
+  "scrap_super_6",
+  "scrap_super_7",
+];
+
 export const SCRAP_KD_SPRITES: ScrapKdSprite[] = [
-  "scrap_kd_fall",
+  "scrap_kd_fall_1",
+  "scrap_kd_fall_2",
+  "scrap_kd_fall_3",
   "scrap_kd_flat",
   "scrap_kd_pushup",
+  "scrap_kd_knee",
   "scrap_kd_rising",
+];
+
+export const SCRAP_FIGHT_SPRITES: ScrapSprite[] = [
+  ...SCRAP_STAND_SPRITES,
+  ...SCRAP_PUNCH_SPRITES,
+  ...SCRAP_KD_SPRITES,
 ];
 
 const cache = new Map<string, HTMLImageElement>();
@@ -61,11 +159,7 @@ export function loadArt(src: string): Promise<HTMLImageElement> {
 export function boutArtUrls(circuit: 1 | 2 | 3 | 4, rivalId: string): string[] {
   return [
     arenaSrc(circuit),
-    scrapSrc("scrap_guard"),
-    scrapSrc("scrap_jab_l"),
-    scrapSrc("scrap_jab_r"),
-    scrapSrc("scrap_uppercut"),
-    ...SCRAP_KD_SPRITES.map((pose) => scrapSrc(pose)),
+    ...SCRAP_FIGHT_SPRITES.map((pose) => scrapSrc(pose)),
     fighterSrc(rivalId),
     portraitSrc("scrap"),
     portraitSrc(rivalId),
@@ -74,11 +168,7 @@ export function boutArtUrls(circuit: 1 | 2 | 3 | 4, rivalId: string): string[] {
 
 export function allGameplayArtUrls(): string[] {
   const urls = [
-    scrapSrc("scrap_guard"),
-    scrapSrc("scrap_jab_l"),
-    scrapSrc("scrap_jab_r"),
-    scrapSrc("scrap_uppercut"),
-    ...SCRAP_KD_SPRITES.map((pose) => scrapSrc(pose)),
+    ...SCRAP_FIGHT_SPRITES.map((pose) => scrapSrc(pose)),
     portraitSrc("scrap"),
     arenaSrc(1),
     arenaSrc(2),

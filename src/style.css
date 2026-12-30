@@ -331,6 +331,8 @@ button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
+  #ring { margin-bottom: 58px; }
+  .ko-wrap { bottom: calc(176px + var(--safe-b)); }
   .vs { grid-template-columns: 1fr; align-content: start; overflow: auto; }
   .vs img { max-height: 22vh; object-fit: contain; background: #1a1024; }
   .vs-mid { padding-top: 0; }
@@ -362,7 +364,8 @@ button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
   .dpad-arm.left, .dpad-arm.right { top: 44px; width: 50px; height: 50px; }
   .dpad-hub { top: 44px; height: 50px; }
   .punch { width: 66px; height: 66px; }
-  .ko-wrap { bottom: calc(160px + var(--safe-b)); }
+  #ring { margin-bottom: 52px; }
+  .ko-wrap { bottom: calc(158px + var(--safe-b)); }
 }
 
 @media (min-width: 1000px) {

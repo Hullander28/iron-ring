@@ -6,7 +6,7 @@ import { drawRivalSprite } from "../draw/rivals";
 import { drawScrapSprite } from "../draw/scrap";
 import { drawGuardSheen, drawRivalSwingFx, drawScrapSwingFx, type FightLayout } from "../draw/swings";
 import { scrapLook } from "../data/shop";
-import { scrapPoseKind } from "./anim";
+import { GETUP_RISE, clamp, lerp, scrapPoseKind } from "./anim";
 import type { SaveData } from "../types";
 import type { CombatState } from "./combat";
 
@@ -41,14 +41,35 @@ export function renderFight(
   const hudSafe = hudClearance(h, view.portrait, view.compact);
   const bubbleRoom = view.portrait ? 80 : 0;
   const rivalH = view.portrait
-    ? Math.min(h * 0.46, Math.max(h * 0.38, h - hudSafe - bubbleRoom - 78))
+    ? Math.min(h * 0.4, Math.max(h * 0.34, h - hudSafe - bubbleRoom - 78))
     : h * (view.compact ? 0.62 : 0.62);
-  const scrapH = h * (view.portrait ? 0.5 : view.compact ? 0.52 : 0.86);
+  const scrapH = h * (view.portrait ? 0.38 : view.compact ? 0.5 : 0.74);
   const shift = s.rival.id === "zippy" || s.rival.id === "ruby" ? Math.sin(t * 3) * (view.portrait ? 14 : 26) : 0;
-  const rivalX = Math.min(w - rivalH * 0.28, Math.max(rivalH * 0.28, w * (view.portrait ? 0.64 : 0.66)));
-  const rivalFeet = view.portrait ? Math.min(h * 0.8, hudSafe + bubbleRoom + rivalH) : h * (view.compact ? 0.86 : 0.86);
-  const scrapX = w * (view.portrait ? 0.3 : view.compact ? 0.3 : 0.26);
-  const scrapFeet = h * (view.portrait ? 0.96 : view.compact ? 0.74 : 1.06);
+  const rivalImg = getArt(fighterSrc(s.rival.id));
+  const rivalHalf = rivalImg ? (rivalH * rivalImg.naturalWidth) / rivalImg.naturalHeight / 2 : rivalH * 0.32;
+  let rivalX = Math.min(w - rivalHalf - 8, Math.max(rivalHalf + 8, w * (view.portrait ? 0.74 : 0.66)));
+  const scrapDown =
+    s.rivalPose !== "knockdown" &&
+    (s.scrapPose === "knockdown" || (s.scrapPose === "dazed" && s.scrapPoseT < GETUP_RISE));
+  const downBlend = !scrapDown
+    ? 0
+    : s.scrapPose === "dazed"
+      ? clamp(1 - Math.max(0, s.scrapPoseT - GETUP_RISE * 0.72) / (GETUP_RISE * 0.28), 0, 1)
+      : 1;
+  if (downBlend > 0) {
+    const aside = w * (view.portrait ? 0.08 : view.compact ? 0.08 : 0.06);
+    const shifted = Math.min(w - rivalHalf - 8, rivalX + aside);
+    rivalX = lerp(rivalX, shifted, downBlend);
+  }
+  const rivalFeetHome = view.portrait
+    ? Math.min(h * 0.94, Math.max(hudSafe + bubbleRoom + rivalH, h * 0.93))
+    : h * (view.compact ? 0.88 : 0.9);
+  const rivalFeet =
+    view.portrait && downBlend > 0
+      ? lerp(rivalFeetHome, Math.max(hudSafe + rivalH + 12, Math.min(rivalFeetHome - 8, h * 0.74)), downBlend)
+      : rivalFeetHome;
+  const scrapX = w * (view.portrait ? 0.26 : view.compact ? 0.27 : 0.24);
+  const scrapFeet = h * (view.portrait ? 0.93 : view.compact ? 0.9 : 0.93);
   const layout: FightLayout = {
     w,
     h,
@@ -96,6 +117,11 @@ export function renderFight(
     count: s.count,
     countT: s.countT,
     scrapKd: s.scrapKd,
+  }, {
+    w,
+    rivalX,
+    rivalH,
+    shift,
   });
 
   if (s.scrapGassed && s.scrapPose !== "knockdown" && s.scrapPose !== "dazed") {
