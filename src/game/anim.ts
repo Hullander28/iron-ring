@@ -142,6 +142,7 @@ export function getUpRise(poseT: number): number {
 }
 
 export type ScrapKdStage = "fall" | "flat" | "pushup" | "rising";
+export type RivalKdStage = "fall" | "flat" | "pushup" | "knee" | "rising";
 
 export function scrapKdStage(
   pose: Pose,
@@ -158,6 +159,18 @@ export function scrapKdStage(
     return "flat";
   }
   if (count >= 5) return "pushup";
+  return "flat";
+}
+
+/** Rivals stay face down through the count, then struggle up during the dazed rise. A final KO stays flat. */
+export function rivalKdStage(pose: Pose, poseT: number): RivalKdStage | null {
+  if (pose === "dazed" && getUpRise(poseT) < 1) {
+    if (poseT < GETUP_RISE * 0.34) return "pushup";
+    if (poseT < GETUP_RISE * 0.68) return "knee";
+    return "rising";
+  }
+  if (pose !== "knockdown") return null;
+  if (poseT < KD_FALL) return "fall";
   return "flat";
 }
 
