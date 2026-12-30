@@ -1,10 +1,8 @@
 import { INK, starBurst } from "./primitives";
 import { scrapGloveTip } from "./scrap";
 import {
-  clamp,
   easeOutCubic,
   isHeavySwing,
-  rivalSwingProgress,
   scrapSwingProgress,
   swingPathFor,
   type RivalOutcome,
@@ -115,7 +113,7 @@ export function drawScrapSwingFx(
 export function drawRivalSwingFx(
   ctx: CanvasRenderingContext2D,
   layout: FightLayout,
-  rival: Rival,
+  _rival: Rival,
   attack: AttackDef,
   pose: Pose,
   poseT: number,
@@ -123,35 +121,15 @@ export function drawRivalSwingFx(
   outcome: RivalOutcome | null,
 ): void {
   if (pose !== "attack" || attack.feint) return;
-  const path = swingPathFor(attack);
+  // The punch itself is the sprite. A crescent drawn from the old standing
+  // anchors floated off the glove, so only the hit and block marks remain.
+  if (poseT < 0.28 || !outcome || outcome === "pending" || outcome === "whiff") return;
   const heavy = isHeavySwing(attack);
-  const prog = rivalSwingProgress(poseT);
-  const anchors = rivalAnchors(layout);
   const targets = scrapTargets(layout, scrapPose);
-  const start = startFor(path, anchors);
+  const path = swingPathFor(attack);
   const aimed = aimFor(path, targets, scrapPose, outcome);
-  const whip = Math.max(0.18, prog.swing);
-  const tip = pointOnPath(path, start, aimed, whip, layout);
-  const tailT = Math.max(0, whip - (heavy ? 0.72 : 0.58));
-  const tail = pointOnPath(path, start, aimed, tailT, layout);
-  const ctrl = controlFor(path, start, aimed, layout);
-
-  drawWindCrescent(
-    ctx,
-    tail,
-    ctrl,
-    tip,
-    layout.rivalH * (heavy ? 0.038 : 0.028),
-    hexAlpha(rival.look.gloves, 0.32),
-    "rgba(255,255,255,0.82)",
-    0.62 + whip * 0.3,
-  );
-
-  if (poseT >= 0.28 && outcome && outcome !== "pending") {
-    if (outcome === "block") drawClash(ctx, aimed.x, aimed.y, layout.scrapH * 0.11, "#9ad8ff");
-    else if (outcome === "hit") drawImpactBurst(ctx, aimed.x, aimed.y, layout.scrapH * 0.12, heavy);
-    else drawWhiffArc(ctx, tail, ctrl, tip, rival.look.gloves);
-  }
+  if (outcome === "block") drawClash(ctx, aimed.x, aimed.y, layout.scrapH * 0.11, "#9ad8ff");
+  else if (outcome === "hit") drawImpactBurst(ctx, aimed.x, aimed.y, layout.scrapH * 0.12, heavy);
 }
 
 export function drawGuardSheen(
@@ -184,14 +162,6 @@ function scrapPunchDir(kind: ScrapSwingKind): Pt {
   return { x: 0.9, y: -0.28 };
 }
 
-function startFor(path: SwingPath, a: ReturnType<typeof rivalAnchors>): Pt {
-  if (path === "hookL") return a.left;
-  if (path === "hookR" || path === "haymaker") return a.right;
-  if (path === "body" || path === "uppercut") return a.hip;
-  if (path === "overhead") return { x: a.chest.x, y: a.chest.y - 48 };
-  return a.chest;
-}
-
 function aimFor(
   path: SwingPath,
   targets: ReturnType<typeof scrapTargets>,
@@ -208,23 +178,6 @@ function aimFor(
   }
   if (scrapPose === "block" || outcome === "block") return targets.guard;
   return targets.head;
-}
-
-function controlFor(path: SwingPath, start: Pt, end: Pt, layout: FightLayout): Pt {
-  const midX = (start.x + end.x) * 0.5;
-  const midY = (start.y + end.y) * 0.5;
-  if (path === "hookL") return { x: midX - layout.w * 0.04, y: midY - layout.h * 0.14 };
-  if (path === "hookR") return { x: midX + layout.w * 0.06, y: midY - layout.h * 0.16 };
-  if (path === "haymaker") return { x: midX + layout.w * 0.1, y: Math.min(start.y, end.y) - layout.h * 0.2 };
-  if (path === "body") return { x: midX, y: Math.max(start.y, end.y) + layout.h * 0.12 };
-  if (path === "uppercut") return { x: midX - layout.w * 0.04, y: Math.max(start.y, end.y) + layout.h * 0.1 };
-  if (path === "overhead") return { x: midX, y: Math.min(start.y, end.y) - layout.h * 0.16 };
-  return { x: midX, y: midY - layout.h * 0.05 };
-}
-
-function pointOnPath(path: SwingPath, start: Pt, end: Pt, t: number, layout: FightLayout): Pt {
-  const p = quad(start, controlFor(path, start, end, layout), end, clamp(t, 0, 1));
-  return { x: clamp(p.x, 12, layout.w - 12), y: clamp(p.y, 12, layout.h - 12) };
 }
 
 function quad(a: Pt, c: Pt, b: Pt, t: number): Pt {
@@ -326,36 +279,3 @@ function drawClash(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.restore();
 }
 
-function drawWhiffArc(
-  ctx: CanvasRenderingContext2D,
-  from: Pt,
-  ctrl: Pt,
-  to: Pt,
-  color: string,
-): void {
-  ctx.save();
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.quadraticCurveTo(ctrl.x, ctrl.y, to.x + 18, to.y + 8);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(255,255,255,0.7)";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(from.x + 6, from.y - 8);
-  ctx.quadraticCurveTo(ctrl.x + 8, ctrl.y - 6, to.x + 28, to.y);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function hexAlpha(hex: string, alpha: number): string {
-  const raw = hex.replace("#", "");
-  const n = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
-  const r = Number.parseInt(n.slice(0, 2), 16);
-  const g = Number.parseInt(n.slice(2, 4), 16);
-  const b = Number.parseInt(n.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}

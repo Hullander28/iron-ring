@@ -543,6 +543,8 @@ function knockdown(s: CombatState, who: "scrap" | "rival"): void {
     s.scrapHp = 0;
     s.stats.knockdownsTaken++;
     s.scrapKd++;
+    s.rivalPose = "guard";
+    s.rivalPoseT = 0;
     addFloater(s, "SCRAP DOWN!", "#ff6a6a", 0.3, 0.55);
   }
 }
@@ -565,6 +567,8 @@ function getUp(s: CombatState, _save: SaveData): void {
     s.scrapHp = s.scrapMax * 0.45;
     s.scrapPose = "dazed";
     s.scrapPoseT = 0;
+    s.rivalPose = "guard";
+    s.rivalPoseT = 0;
     if (s.activeSupps.includes("adrenaline")) s.ko = Math.max(s.ko, 35);
   }
   s.phase = "fight";

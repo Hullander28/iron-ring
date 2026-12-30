@@ -1,7 +1,22 @@
-import { fighterSrc, getArt } from "../art";
-import { getUpRise, isHeavySwing, knockdownFall, rivalSwingProgress, swingPathFor, type RivalOutcome } from "../game/anim";
+import { fighterSrc, getArt, rivalFrameSrc, rivalGuardSrc, scrapSrc } from "../art";
+import { rivalClipFor } from "../data/rivalClips";
+import { RIVAL_TELLS } from "../data/rivalTells";
+import { getUpRise, knockdownFall } from "../game/anim";
+import { rivalFrameFor, type RivalFrame } from "../game/rivalAnim";
 import type { AttackDef, Pose, Rival } from "../types";
 import { starBurst } from "./primitives";
+
+type Glove = { u: number; v: number };
+type SpriteMetrics = {
+  footU: number;
+  footV: number;
+  left: Glove;
+  right: Glove;
+  lead: Glove;
+  strike: Glove;
+};
+
+const metricsCache = new Map<string, SpriteMetrics>();
 
 export function drawRivalSprite(
   ctx: CanvasRenderingContext2D,
@@ -15,184 +30,349 @@ export function drawRivalSprite(
   tellFlash: number,
   sideShift: number,
   attack: AttackDef | null,
-  outcome: RivalOutcome | null = null,
+  _outcome: unknown = null,
   gassed = false,
   portrait = false,
   viewW = 0,
+  scrapX = 0,
+  scrapH = 0,
+  scrapDown = false,
+  tellDur = 1,
+  scrapFeet = 0,
 ): void {
-  const img = getArt(fighterSrc(rival.id));
-  if (!img) return;
+  const guard = getArt(rivalGuardSrc(rival.id)) ?? getArt(fighterSrc(rival.id));
+  if (!guard) return;
 
-  const aspect = img.naturalWidth / img.naturalHeight;
-  const baseH = height;
-  const baseW = baseH * aspect;
-  const bounceHz = rival.id === "zippy" || rival.id === "ruby" ? 10.5 : 5.6;
-  const idle = pose === "idle" || pose === "guard";
-  const bounce = idle ? Math.sin(t * (gassed ? 11 : bounceHz)) * (gassed ? 11 : rival.id === "zippy" ? 10 : 5) : 0;
-  const breath = idle ? 1 + Math.sin(t * (gassed ? 9 : 3.4)) * (gassed ? 0.05 : 0.025) : 1;
-  const squash = idle ? 1 - Math.sin(t * (gassed ? 9 : 3.4)) * (gassed ? 0.06 : 0.03) : 1;
+  const frame = rivalFrameFor(pose, poseT, tellDur, attack, scrapDown);
+  const clip = rivalClipFor(rival.id, attack?.id);
+  const punch =
+    frame !== "guard" && clip ? getArt(rivalFrameSrc(rival.id, clip, frame)) : null;
+  const img = punch ?? guard;
+  const scale = height / Math.max(1, guard.naturalHeight);
+  const drawW = img.naturalWidth * scale;
+  const drawH = img.naturalHeight * scale;
+  const metrics = spriteMetrics(img);
 
   let dx = x + sideShift;
-  let dy = feetY + bounce;
+  let dy = feetY;
   let rot = 0;
-  let sx = breath;
-  let sy = squash;
   let flash = 0;
 
-  if (pose === "tell") {
-    const pull = Math.min(1, poseT * 5.2);
-    const side = attack?.side === "right" ? 1 : attack?.side === "left" ? -1 : 0;
-    const low = attack?.height === "low";
-    dx += side * (16 + pull * 28) + 8 + pull * 10;
-    dy += (low ? 18 : 6) + pull * (low ? 18 : 10);
-    rot = side * (0.22 + pull * 0.3) + 0.08;
-    sx = 0.84 - pull * 0.08;
-    sy = 1.12 + pull * 0.1;
-  } else if (pose === "attack") {
-    const prog = rivalSwingProgress(poseT);
-    const heavy = isHeavySwing(attack);
-    const path = swingPathFor(attack);
-    const lunge = prog.swing;
-    const drop = portrait ? 1 : 0.25;
-    dx -= 22 + lunge * (heavy ? 72 : 58);
-    dy += (portrait ? 10 : -6) + lunge * (path === "overhead" ? 8 : path === "body" || path === "uppercut" ? 22 : 16) * drop;
-    rot = (attack?.side === "right" ? -1 : 1) * (0.18 + lunge * 0.34);
-    if (prog.follow > 0) {
-      dx += prog.follow * 28;
-      dy -= portrait ? prog.follow * 16 : prog.follow * 6;
-      rot *= 1 - prog.follow * 0.45;
-    }
-    if (outcome === "dodge" && prog.follow > 0) rot += 0.34 * prog.follow;
-    if (outcome === "block" && prog.follow > 0) dx += 16 * prog.follow;
-    sx = 1.16 + lunge * (heavy ? 0.34 : 0.26);
-    sy = 1.12 + lunge * (heavy ? 0.28 : 0.2);
-  } else if (pose === "hit") {
+  if (!scrapDown && pose === "hit") {
     const snap = Math.min(1, poseT * 9);
-    dx += 28 + snap * 26;
-    dy += 6 + snap * 8;
-    rot = 0.2 + snap * 0.22;
-    sx = 1.08;
-    sy = 0.88;
+    dx += 18 + snap * 16;
     flash = 1;
-  } else if (pose === "stun") {
-    dx += Math.sin(t * 16) * 7;
-    rot = Math.sin(t * 14) * 0.08;
-  } else if (pose === "dazed") {
+  } else if (!scrapDown && pose === "stun") {
+    dx += Math.sin(t * 16) * 5;
+  } else if (!scrapDown && pose === "dazed") {
     const rise = getUpRise(poseT);
     if (rise < 1) {
       dx += (1 - rise) * (portrait ? 22 : -28);
-      dy += (1 - rise) * 6;
       rot = -(1 - rise) * (Math.PI / 2);
     } else {
-      dx += Math.sin(t * 16) * 7;
-      rot = Math.sin(t * 14) * 0.08;
+      dx += Math.sin(t * 16) * 5;
     }
   } else if (pose === "knockdown") {
     const kd = knockdownFall(poseT);
     dx -= kd.reel * 8;
     dx += kd.fall * (portrait ? 22 : -28);
-    dy += kd.reel * 8 + kd.fall * 4;
     rot = -kd.reel * 0.24 * (1 - kd.fall) - kd.fall * (Math.PI / 2);
-    sx = 1.04;
-    sy = 0.94;
   } else if (pose === "victory") {
-    dy -= 10 + Math.abs(Math.sin(t * 6)) * 8;
+    dy -= 8 + Math.abs(Math.sin(t * 6)) * 6;
   }
 
-  if (gassed && pose !== "knockdown" && pose !== "victory") {
-    dy += 12 + Math.sin(t * 10) * 6;
-    sy *= 0.93;
-    sx *= 1.04;
-    rot += 0.06 + Math.sin(t * 7) * 0.03;
+  const closesDistance = attack?.kind !== "hazard" && attack?.kind !== "shout";
+  const gloveY = dy - metrics.footV * drawH + metrics.strike.v * drawH;
+  if (!scrapDown && closesDistance && pose === "attack" && frame === 3 && scrapX > 0 && scrapH > 0) {
+    dx += reachShift(dx, drawW, metrics.footU, metrics.strike.u, scrapX, scrapH, scrapFeet, gloveY, viewW);
+  } else if (!scrapDown && closesDistance && pose === "attack" && frame === 2 && scrapX > 0 && scrapH > 0) {
+    dx += reachShift(dx, drawW, metrics.footU, metrics.strike.u, scrapX, scrapH, scrapFeet, gloveY, viewW) * 0.4;
+  }
+
+  if (gassed && pose !== "knockdown" && pose !== "victory" && !scrapDown) {
+    rot += 0.04;
   }
 
   const laidAmt =
-    pose === "knockdown" ? knockdownFall(poseT).fall : pose === "dazed" ? 1 - getUpRise(poseT) : 0;
+    pose === "knockdown" ? knockdownFall(poseT).fall : pose === "dazed" && !scrapDown ? 1 - getUpRise(poseT) : 0;
   const laid = laidAmt > 0.02;
   if (laid && viewW > 0) {
-    const half = Math.max(baseW, baseH) * 0.52;
+    const half = Math.max(drawW, drawH) * 0.52;
     dx = Math.max(half + 8, Math.min(viewW - half - 8, dx));
   }
 
-  const shadowRx = laid ? baseW * 0.38 + laidAmt * (baseH * 0.58 - baseW * 0.38) : baseW * 0.38;
-  const shadowRy = laid ? 12 + laidAmt * 7 : 14;
-  drawGroundShadow(ctx, laid ? dx : x + sideShift, feetY + 3, shadowRx, shadowRy);
+  const footX = dx + (metrics.footU - 0.5) * drawW;
+  const shadowRx = laid ? drawW * 0.38 + laidAmt * (drawH * 0.5 - drawW * 0.38) : drawW * 0.36;
+  const shadowRy = laid ? 12 + laidAmt * 7 : 13;
+  drawGroundShadow(ctx, laid ? dx : footX, feetY + 3, shadowRx, shadowRy);
 
-  if (pose === "attack") {
-    const prog = rivalSwingProgress(poseT);
-    drawRadialSpeedLines(ctx, dx, dy - baseH * 0.52, baseW, rival.look.accent, prog.swing);
-    const trail = [
-      { ox: 28 + prog.swing * 22, oy: portrait ? 10 : 6, a: 0.34 },
-      { ox: 50 + prog.swing * 28, oy: portrait ? 18 : 12, a: 0.2 },
-      { ox: 72 + prog.swing * 32, oy: portrait ? 26 : 18, a: 0.11 },
-    ];
-    for (const g of trail) {
-      ctx.save();
-      ctx.globalAlpha = g.a;
-      ctx.translate(dx + g.ox, dy + g.oy);
-      ctx.rotate(rot + 0.04);
-      ctx.scale(sx * 0.98, sy * 0.98);
-      ctx.filter = `brightness(1.25) saturate(1.45)`;
-      ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
-      ctx.restore();
-    }
-  }
   if (pose === "knockdown") drawDust(ctx, dx, feetY, t, poseT);
 
   const halfExtentY = laid
-    ? Math.abs(baseW * 0.5 * sx * Math.sin(rot)) + Math.abs(baseH * 0.5 * sy * Math.cos(rot))
-    : baseH * 0.5;
-  const standCy = dy - baseH * 0.5;
-  // Standing art is inset from the sprite edge, so rest the torso on the mat.
-  const floorCy = feetY - halfExtentY + baseW * 0.2;
+    ? Math.abs(drawW * 0.5 * Math.sin(rot)) + Math.abs(drawH * 0.5 * Math.cos(rot))
+    : drawH * 0.5;
+  const standCy = dy - drawH * 0.5;
+  const floorCy = feetY - halfExtentY + drawW * 0.16;
   const laidCy = standCy + (floorCy - standCy) * laidAmt;
-  const bodyHalf = halfExtentY;
 
   ctx.save();
   if (laid) {
     ctx.translate(dx, laidCy);
     ctx.rotate(rot);
-    ctx.scale(sx, sy);
-    ctx.drawImage(img, -baseW / 2, -baseH * 0.5, baseW, baseH);
+    ctx.drawImage(img, -drawW / 2, -drawH * 0.5, drawW, drawH);
   } else {
+    const left = dx - metrics.footU * drawW;
+    const top = dy - metrics.footV * drawH;
     ctx.translate(dx, dy);
     ctx.rotate(rot);
-    ctx.scale(sx, sy);
     if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
     else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
-    ctx.drawImage(img, -baseW / 2, -baseH, baseW, baseH);
+    ctx.drawImage(img, left - dx, top - dy, drawW, drawH);
     ctx.filter = "none";
   }
   ctx.restore();
 
-  if (pose === "tell" && attack && !attack.feint) {
-    const gleamX = dx + (attack.side === "left" ? -baseW * 0.32 : attack.side === "right" ? baseW * 0.32 : 0);
-    const gleamY = dy - baseH * (attack.height === "low" ? 0.32 : attack.height === "overhead" ? 0.84 : 0.64);
-    const gleamR = Math.max(14, baseH * 0.07) + tellFlash * baseH * 0.035;
-    drawGleam(ctx, gleamX, gleamY, gleamR, "#ffe14a", t);
-    starBurst(ctx, gleamX, gleamY - baseH * 0.03, gleamR * 0.72, "#fff4b0", 8);
-  } else if (pose === "tell" && attack?.feint) {
-    ctx.save();
-    ctx.globalAlpha = 0.45;
-    starBurst(ctx, dx + baseW * 0.22, dy - baseH * 0.58, Math.max(9, baseH * 0.04), "#c8c8c8", 8);
-    ctx.restore();
+  if (!scrapDown && pose === "tell" && attack) {
+    const glove = tellGlove(metrics, attack, frame, rival.id, clip);
+    const left = dx - metrics.footU * drawW;
+    const top = dy - metrics.footV * drawH;
+    const gleamX = left + glove.u * drawW;
+    const gleamY = top + glove.v * drawH;
+    if (!attack.feint) {
+      const gleamR = Math.max(14, height * 0.07) + tellFlash * height * 0.035;
+      drawGleam(ctx, gleamX, gleamY, gleamR, "#ffe14a", t);
+      starBurst(ctx, gleamX, gleamY, gleamR * 0.72, "#fff4b0", 8);
+    } else {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      starBurst(ctx, gleamX, gleamY, Math.max(9, height * 0.04), "#c8c8c8", 8);
+      ctx.restore();
+    }
   }
 
-  if (pose === "hit") {
-    starBurst(ctx, dx - 10, dy - baseH * 0.58, Math.max(14, baseH * 0.07), "#ffe14a", 10);
-    starBurst(ctx, dx + 18, dy - baseH * 0.48, Math.max(10, baseH * 0.045), "#fff4c8", 8);
-    drawSweat(ctx, dx, dy - baseH * 0.78, t);
+  if (!scrapDown && pose === "hit") {
+    starBurst(ctx, dx - 10, dy - drawH * 0.58, Math.max(14, height * 0.07), "#ffe14a", 10);
+    starBurst(ctx, dx + 18, dy - drawH * 0.48, Math.max(10, height * 0.045), "#fff4c8", 8);
+    drawSweat(ctx, dx, dy - drawH * 0.78, t);
   }
 
-  if (pose === "stun" || (pose === "dazed" && getUpRise(poseT) >= 1)) {
-    drawDazedStars(ctx, dx, dy - baseH - 8, t);
+  if (!scrapDown && (pose === "stun" || (pose === "dazed" && getUpRise(poseT) >= 1))) {
+    drawDazedStars(ctx, dx, dy - drawH - 8, t);
   }
   if (pose === "knockdown" && poseT > 0.42) {
-    drawDazedStars(ctx, dx - baseH * 0.28, laidCy - bodyHalf - 6, t);
+    drawDazedStars(ctx, dx - drawH * 0.28, laidCy - halfExtentY - 6, t);
   }
-  if (pose === "dazed" && getUpRise(poseT) < 1) {
-    drawDazedStars(ctx, dx - baseH * 0.22, laidCy - bodyHalf - 4, t);
+  if (!scrapDown && pose === "dazed" && getUpRise(poseT) < 1) {
+    drawDazedStars(ctx, dx - drawH * 0.22, laidCy - halfExtentY - 4, t);
   }
+}
+
+type ScrapEdge = { key: string; anchor: number; right: Int16Array; w: number; h: number };
+let scrapEdge: ScrapEdge | null = null;
+
+function scrapGuardEdge(): ScrapEdge | null {
+  const img = getArt(scrapSrc("scrap_guard"));
+  if (!img || img.naturalWidth < 2 || typeof document === "undefined") return null;
+  if (scrapEdge?.key === img.src) return scrapEdge;
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  if (!c) return null;
+  c.drawImage(img, 0, 0);
+  const data = c.getImageData(0, 0, w, h).data;
+  const footTop = Math.floor(h * 0.86);
+  let footSum = 0;
+  let footCount = 0;
+  const right = new Int16Array(h);
+  right.fill(-1);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] < 40) continue;
+      right[y] = x;
+      if (y >= footTop) {
+        footSum += x;
+        footCount += 1;
+      }
+    }
+  }
+  const anchor = footCount > 0 ? Math.min(0.72, Math.max(0.18, footSum / footCount / w)) : 0.42;
+  scrapEdge = { key: img.src, anchor, right, w, h };
+  return scrapEdge;
+}
+
+function scrapRightAt(scrapX: number, scrapFeet: number, scrapH: number, gloveY: number): number | null {
+  const edge = scrapGuardEdge();
+  if (!edge || scrapFeet <= 0) return null;
+  const baseW = scrapH * (edge.w / edge.h);
+  const top = scrapFeet - scrapH;
+  let row = Math.round(((gloveY - top) / scrapH) * edge.h);
+  row = Math.max(0, Math.min(edge.h - 1, row));
+  let found = -1;
+  for (let d = 0; d < edge.h; d++) {
+    const up = row - d;
+    const down = row + d;
+    if (up >= 0 && edge.right[up] >= 0) {
+      found = up;
+      break;
+    }
+    if (down < edge.h && edge.right[down] >= 0) {
+      found = down;
+      break;
+    }
+  }
+  if (found < 0) return null;
+  return scrapX - edge.anchor * baseW + ((edge.right[found] + 1) / edge.w) * baseW;
+}
+
+function reachShift(
+  dx: number,
+  drawW: number,
+  footU: number,
+  leadU: number,
+  scrapX: number,
+  scrapH: number,
+  scrapFeet: number,
+  gloveY: number,
+  viewW: number,
+): number {
+  const left = dx - footU * drawW;
+  const gloveX = left + leadU * drawW;
+  const scrapRight = scrapRightAt(scrapX, scrapFeet, scrapH, gloveY);
+  // Meet Scrap's guard silhouette at the glove's height, then overlap so the punch connects.
+  const target = scrapRight == null ? scrapX + scrapH * 0.22 : scrapRight - 22;
+  let shift = target - gloveX;
+  if (shift > 0) shift = 0;
+  const rivalLeft = left + shift;
+  if (viewW > 0 && rivalLeft < 8) shift += 8 - rivalLeft;
+  if (shift > 0) shift = 0;
+  return shift;
+}
+
+function tellGlove(
+  metrics: SpriteMetrics,
+  attack: AttackDef,
+  frame: RivalFrame,
+  rivalId: string,
+  clip: string | null,
+): Glove {
+  if (clip && (frame === 1 || frame === 2)) {
+    const anchored = RIVAL_TELLS[`${rivalId}/${clip}/${frame}`];
+    if (anchored) return anchored;
+  }
+  if (attack.side === "right" && frame !== 3) return metrics.right;
+  if (attack.side === "left") return metrics.left;
+  return metrics.lead;
+}
+
+function spriteMetrics(img: HTMLImageElement): SpriteMetrics {
+  const key = img.src;
+  const cached = metricsCache.get(key);
+  if (cached) return cached;
+  const fallback: SpriteMetrics = {
+    footU: 0.5,
+    footV: 1,
+    left: { u: 0.12, v: 0.55 },
+    right: { u: 0.78, v: 0.52 },
+    lead: { u: 0.08, v: 0.55 },
+    strike: { u: 0.04, v: 0.5 },
+  };
+  if (typeof document === "undefined") {
+    metricsCache.set(key, fallback);
+    return fallback;
+  }
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (w < 2 || h < 2) {
+    metricsCache.set(key, fallback);
+    return fallback;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  if (!c) {
+    metricsCache.set(key, fallback);
+    return fallback;
+  }
+  c.drawImage(img, 0, 0);
+  const data = c.getImageData(0, 0, w, h).data;
+  let minY = h;
+  let maxY = 0;
+  let minX = w;
+  let maxX = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] < 24) continue;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+    }
+  }
+  if (maxY < minY) {
+    metricsCache.set(key, fallback);
+    return fallback;
+  }
+  const footTop = Math.max(minY, maxY - Math.max(4, Math.round((maxY - minY) * 0.08)));
+  let footSum = 0;
+  let footCount = 0;
+  for (let y = footTop; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (data[(y * w + x) * 4 + 3] < 24) continue;
+      footSum += x;
+      footCount++;
+    }
+  }
+  const bodyH = Math.max(1, maxY - minY);
+  const gloveTop = minY + bodyH * 0.28;
+  const gloveBot = minY + bodyH * 0.72;
+  const mid = (minX + maxX) / 2;
+  let left = { x: maxX, y: (gloveTop + gloveBot) / 2, score: -1 };
+  let right = { x: minX, y: (gloveTop + gloveBot) / 2, score: -1 };
+  let lead = { x: maxX, y: (gloveTop + gloveBot) / 2 };
+  let strike = { x: maxX, y: (gloveTop + gloveBot) / 2 };
+  const strikeBot = Math.min(maxY, minY + Math.round(bodyH * 0.94));
+  for (let y = minY; y <= strikeBot; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const i = (y * w + x) * 4;
+      if (data[i + 3] < 80) continue;
+      if (x < strike.x && solidNeighbor(data, w, h, x, y)) strike = { x, y };
+      if (y < gloveTop || y > gloveBot) continue;
+      if (data[i + 3] < 24) continue;
+      if (x < lead.x) lead = { x, y };
+      if (x <= mid && x < left.x) left = { x, y, score: 1 };
+      if (x >= mid && x > right.x) right = { x, y, score: 1 };
+    }
+  }
+  const metrics: SpriteMetrics = {
+    footU: (footCount ? footSum / footCount : (minX + maxX) / 2) / w,
+    footV: (maxY + 1) / h,
+    left: { u: (left.score > 0 ? left.x : minX) / w, v: (left.score > 0 ? left.y : lead.y) / h },
+    right: { u: (right.score > 0 ? right.x : maxX) / w, v: (right.score > 0 ? right.y : lead.y) / h },
+    lead: { u: lead.x / w, v: lead.y / h },
+    strike: { u: strike.x / w, v: strike.y / h },
+  };
+  metricsCache.set(key, metrics);
+  return metrics;
+}
+
+function solidNeighbor(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+): boolean {
+  let n = 0;
+  for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+    for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+      if (data[(yy * w + xx) * 4 + 3] >= 80) n++;
+    }
+  }
+  return n >= 4;
 }
 
 function drawGroundShadow(
@@ -240,31 +420,6 @@ function drawGleam(
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
   ctx.fill();
-  ctx.restore();
-}
-
-function drawRadialSpeedLines(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  color: string,
-  swing: number,
-): void {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.28 + swing * 0.35;
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = "round";
-  for (let i = 0; i < 10; i++) {
-    const a = -2.5 + i * 0.28;
-    const inner = w * 0.18;
-    const outer = w * (0.42 + swing * 0.18);
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner * 0.7);
-    ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer * 0.7);
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
