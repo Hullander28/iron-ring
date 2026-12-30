@@ -1,36 +1,160 @@
-import { getArt, scrapSrc, type ScrapFightSprite, type ScrapKdSprite } from "../art";
+import { getArt, scrapSrc, type ScrapFightSprite, type ScrapKdSprite, type ScrapPunchSprite } from "../art";
 import {
   GETUP_RISE,
   KD_FALL,
   clamp,
+  easeInCubic,
+  easeOutCubic,
   getUpRise,
   lerp,
   scrapKdStage,
   scrapPoseKind,
   scrapSwingProgress,
   type ScrapKdStage,
+  type ScrapSwingKind,
 } from "../game/anim";
 import type { GearLook, Pose } from "../types";
 import { starBurst } from "./primitives";
 
+const PUNCH_PREFIX: Record<ScrapSwingKind, "jab_l" | "jab_r" | "body" | "super"> = {
+  jabL: "jab_l",
+  jabR: "jab_r",
+  body: "body",
+  super: "super",
+};
+
+function punchSprite(kind: ScrapSwingKind, frame: 1 | 2 | 3 | 4 | 5 | 6 | 7): ScrapPunchSprite {
+  return `scrap_${PUNCH_PREFIX[kind]}_${frame}` as ScrapPunchSprite;
+}
+
+export function scrapPunchFrame(kind: ScrapSwingKind, poseT: number): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  const prog = scrapSwingProgress(kind, poseT);
+  if (prog.phase === "windup") return prog.wind < 0.5 ? 1 : 2;
+  if (prog.phase === "extend") {
+    if (prog.extend < 0.34) return 3;
+    if (prog.extend < 0.72) return 4;
+    return 5;
+  }
+  if (prog.follow < 0.28) return 5;
+  if (prog.follow < 0.55) return 6;
+  return 7;
+}
+
 export function scrapSpriteForPose(pose: Pose, poseT = 1): ScrapFightSprite {
   const kind = scrapPoseKind(pose);
-  if (kind) {
-    const prog = scrapSwingProgress(kind, poseT);
-    if (prog.phase === "windup" && prog.wind < 0.45) return "scrap_guard";
-    if (kind === "jabL" || kind === "body") return "scrap_jab_l";
-    if (kind === "jabR") return "scrap_jab_r";
-    return "scrap_uppercut";
-  }
+  if (kind) return punchSprite(kind, scrapPunchFrame(kind, poseT));
+  if (pose === "dodgeL") return "scrap_dodge_l";
+  if (pose === "dodgeR") return "scrap_dodge_r";
+  if (pose === "duck") return "scrap_duck";
+  if (pose === "block") return "scrap_block";
+  if (pose === "blockLow") return "scrap_block_low";
+  if (pose === "hit") return "scrap_hit";
+  if (pose === "dazed") return "scrap_dazed";
   return "scrap_guard";
 }
 
-const KD_SPRITE: Record<ScrapKdStage, ScrapKdSprite> = {
-  fall: "scrap_kd_fall",
-  flat: "scrap_kd_flat",
-  pushup: "scrap_kd_pushup",
-  rising: "scrap_kd_rising",
-};
+function kdSpriteFor(
+  stage: ScrapKdStage,
+  poseT: number,
+  count: number,
+): ScrapKdSprite {
+  if (stage === "fall") {
+    const u = clamp(poseT / KD_FALL, 0, 1);
+    if (u < 0.28) return "scrap_kd_fall_1";
+    if (u < 0.52) return "scrap_kd_fall_2";
+    if (u < 0.84) return "scrap_kd_fall_3";
+    return "scrap_kd_flat";
+  }
+  if (stage === "flat") return "scrap_kd_flat";
+  if (stage === "pushup") return count >= 6 ? "scrap_kd_knee" : "scrap_kd_pushup";
+  if (poseT < 0.16) return "scrap_kd_knee";
+  return "scrap_kd_rising";
+}
+
+const footAnchorCache = new Map<string, number>();
+const gloveUvCache = new Map<string, { u: number; v: number }>();
+const footVCache = new Map<string, number>();
+
+function spriteMetrics(img: HTMLImageElement): { anchor: number; glove: { u: number; v: number } } {
+  const key = img.src;
+  const cachedAnchor = footAnchorCache.get(key);
+  const cachedGlove = gloveUvCache.get(key);
+  if (cachedAnchor !== undefined && cachedGlove) return { anchor: cachedAnchor, glove: cachedGlove };
+
+  const canvas = document.createElement("canvas");
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let anchor = 0.42;
+  let glove = { u: 0.92, v: 0.32 };
+  if (ctx && w > 0 && h > 0) {
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const footTop = Math.floor(h * 0.86);
+    let footSum = 0;
+    let footCount = 0;
+    let bestX = 0;
+    let bestY = Math.floor(h * 0.32);
+    let bestScore = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const a = data[(y * w + x) * 4 + 3];
+        if (a < 40) continue;
+        if (y >= footTop) {
+          footSum += x;
+          footCount += 1;
+        }
+        if (y < h * 0.72) {
+          const score = x + (1 - y / h) * 8;
+          if (score > bestScore) {
+            bestScore = score;
+            bestX = x;
+            bestY = y;
+          }
+        }
+      }
+    }
+    if (footCount > 0) anchor = clamp(footSum / footCount / w, 0.18, 0.72);
+    if (bestScore >= 0) glove = { u: bestX / w, v: bestY / h };
+  }
+  footAnchorCache.set(key, anchor);
+  gloveUvCache.set(key, glove);
+  return { anchor, glove };
+}
+
+function spriteFootV(img: HTMLImageElement): number {
+  const key = img.src;
+  const cached = footVCache.get(key);
+  if (cached !== undefined) return cached;
+  const canvas = document.createElement("canvas");
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let footV = 1;
+  if (ctx && w > 0 && h > 0) {
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    for (let y = h - 1; y >= 0; y--) {
+      let hit = false;
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 40) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        footV = (y + 1) / h;
+        break;
+      }
+    }
+  }
+  footVCache.set(key, footV);
+  return footV;
+}
 
 export interface ScrapKdView {
   w: number;
@@ -53,12 +177,38 @@ export interface ScrapDrawPose {
   baseH: number;
 }
 
-const GLOVE_UV: Record<ScrapFightSprite, { u: number; v: number }> = {
-  scrap_guard: { u: 0.86, v: 0.34 },
-  scrap_jab_l: { u: 0.97, v: 0.33 },
-  scrap_jab_r: { u: 0.97, v: 0.28 },
-  scrap_uppercut: { u: 0.84, v: 0.14 },
-};
+export interface ScrapReachView {
+  w: number;
+  rivalX: number;
+  rivalH: number;
+  shift: number;
+}
+
+function gloveOffsetX(img: HTMLImageElement, height: number): number {
+  const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const baseW = height * aspect;
+  const metrics = spriteMetrics(img);
+  return -baseW * metrics.anchor + metrics.glove.u * baseW;
+}
+
+function punchImpactDx(
+  kind: ScrapSwingKind,
+  x: number,
+  height: number,
+  reach: ScrapReachView | undefined,
+): number {
+  const fallback = x + (kind === "super" ? 118 : kind === "body" ? 96 : 124);
+  if (!reach) return fallback;
+  const img = getArt(scrapSrc(punchSprite(kind, 5)));
+  if (!img) return fallback;
+  const rivalX = reach.rivalX + reach.shift;
+  const inset = kind === "body" ? 0.02 : kind === "super" ? 0.0 : 0.04;
+  const targetX = rivalX - reach.rivalH * inset;
+  const desired = targetX - gloveOffsetX(img, height);
+  const minDx = Math.max(8, x - 36);
+  const maxDx = Math.min(reach.w - 24, rivalX + reach.rivalH * 0.06);
+  return clamp(desired, minDx, Math.max(minDx, maxDx));
+}
 
 export function scrapDrawPose(
   x: number,
@@ -69,99 +219,64 @@ export function scrapDrawPose(
   t: number,
   gassed = false,
   portrait = false,
+  reach?: ScrapReachView,
 ): ScrapDrawPose | null {
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
   if (!img) return null;
   const aspect = img.naturalWidth / img.naturalHeight;
   const baseH = height;
   const baseW = baseH * aspect;
-  const idle = pose === "idle" || pose === "guard";
-  const bounce = idle ? Math.sin(t * (gassed ? 11 : 7)) * (gassed ? 10 : 5) : 0;
   const kind = scrapPoseKind(pose);
 
   let dx = x;
-  let dy = feetY + bounce;
+  let dy = feetY;
   let rot = 0;
   let sx = 1;
   let sy = 1;
 
   if (pose === "dodgeL") {
     const snap = Math.min(1, poseT * 14);
-    dx -= 28 + snap * 26;
-    rot = -0.12;
+    dx -= 22 + snap * 20;
+    rot = -0.06;
   } else if (pose === "dodgeR") {
     const snap = Math.min(1, poseT * 14);
-    dx += 24 + snap * 22;
-    rot = 0.1;
-  } else if (pose === "duck") {
-    const drop = Math.min(1, poseT * 12);
-    dy += 28 + drop * 36;
-    sy = 0.9;
-    sx = 1.04;
-  } else if (pose === "block") {
-    const set = Math.min(1, poseT * 16);
-    dx += 4;
-    dy -= 10 + set * 8;
-    sx = 0.96;
-    sy = 1.04;
-    rot = -0.04;
-  } else if (pose === "blockLow") {
-    const set = Math.min(1, poseT * 16);
-    dy += 22 + set * 16;
-    sx = 1.08;
-    sy = 0.86;
+    dx += 18 + snap * 16;
     rot = 0.05;
+  } else if (pose === "duck") {
+    sx = 1.02;
+  } else if (pose === "block") {
+    dx += 4;
+    rot = -0.03;
+  } else if (pose === "blockLow") {
+    rot = 0.03;
   } else if (pose === "hit") {
     const snap = Math.min(1, poseT * 10);
-    dx -= 28 + snap * 22;
-    dy += 8 + snap * 10;
-    rot = -0.16 - snap * 0.18;
-    sx = 1.06;
-    sy = 0.9;
+    dx -= 18 + snap * 16;
+    rot = -0.08 - snap * 0.08;
   } else if (pose === "knockdown") {
     dx -= 8;
-    dy += 6;
   } else if (pose === "dazed") {
-    rot = Math.sin(t * 12) * 0.08;
-    dy += 8;
+    rot = Math.sin(t * 12) * 0.05;
   } else if (kind) {
     const prog = scrapSwingProgress(kind, poseT);
-    const body = kind === "body";
-    const superHit = kind === "super";
-    const side = kind === "jabL" || kind === "body" ? -1 : 1;
-    const reachY = portrait ? 1.55 : 1;
+    const coil = (portrait ? 1.12 : 1) * (kind === "super" ? 30 : 24);
+    const wound = x - coil;
+    const impactDx = punchImpactDx(kind, x, height, reach);
     if (prog.phase === "windup") {
-      const coil = prog.wind;
-      dx -= 16 + coil * 28;
-      dy += (body || superHit ? 16 : 6) + coil * (superHit ? 26 : body ? 28 : 12);
-      rot = side * (0.14 + coil * 0.2);
-      sx = 0.9 - coil * 0.04;
-      sy = body || superHit ? 0.82 : 0.94;
+      dx = lerp(x, wound, easeOutCubic(prog.wind));
     } else if (prog.phase === "extend") {
-      const ext = prog.extend;
-      const lunge = 28 + ext * (superHit ? 70 : body ? 42 : portrait ? 52 : 64);
-      dx += lunge;
-      dy -= ext * (superHit ? 36 : body ? 4 : 16) * reachY - (body ? 28 : 0);
-      rot = side * (-0.08 - ext * 0.16);
-      sx = 1.08 + ext * 0.14;
-      sy = 1.04 + ext * (superHit ? 0.16 : 0.08);
+      dx = lerp(wound, impactDx, easeOutCubic(prog.extend));
     } else {
-      const back = prog.follow;
-      dx += (1 - back) * (superHit ? 70 : 52);
-      dy -= (1 - back) * (superHit ? 24 : 10) * reachY - (body ? (1 - back) * 22 : 0);
-      rot = side * -0.08 * (1 - back);
-      sx = 1.08 - back * 0.08;
-      sy = 1.05 - back * 0.05;
+      dx = lerp(impactDx, x, easeInCubic(prog.follow));
     }
   } else if (pose === "victory") {
-    dy -= 8 + Math.abs(Math.sin(t * 6)) * 8;
+    dy -= Math.abs(Math.sin(t * 6)) * 6;
   }
 
   if (gassed && pose !== "knockdown" && pose !== "victory") {
-    dy += 10 + Math.sin(t * 11) * 5;
-    sy *= 0.94 + Math.sin(t * 11) * 0.04;
-    sx *= 1.03;
-    rot += Math.sin(t * 8) * 0.03;
+    sy *= 0.97;
+    sx *= 1.02;
+    rot += Math.sin(t * 8) * 0.02;
   }
 
   return { dx, dy, rot, sx, sy, baseW, baseH };
@@ -176,11 +291,15 @@ export function scrapGloveTip(
   t: number,
   gassed = false,
   portrait = false,
+  reach?: ScrapReachView,
 ): { x: number; y: number } | null {
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait);
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait, reach);
   if (!drawn) return null;
-  const uv = GLOVE_UV[scrapSpriteForPose(pose, poseT)];
-  const lx = -drawn.baseW * 0.42 + uv.u * drawn.baseW;
+  const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
+  if (!img) return null;
+  const metrics = spriteMetrics(img);
+  const uv = metrics.glove;
+  const lx = -drawn.baseW * metrics.anchor + uv.u * drawn.baseW;
   const ly = -drawn.baseH + uv.v * drawn.baseH;
   const px = lx * drawn.sx;
   const py = ly * drawn.sy;
@@ -205,6 +324,7 @@ export function drawScrapSprite(
   portrait = false,
   viewW = 0,
   kdView?: ScrapKdView,
+  reach?: ScrapReachView,
 ): void {
   const view = kdView ?? {
     w: viewW,
@@ -223,10 +343,11 @@ export function drawScrapSprite(
   }
 
   const img = getArt(scrapSrc(scrapSpriteForPose(pose, poseT)));
-  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait);
+  const drawn = scrapDrawPose(x, feetY, height, pose, poseT, t, gassed, portrait, reach);
   if (!img || !drawn) return;
 
   const { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
+  const anchor = spriteMetrics(img).anchor;
   const kind = scrapPoseKind(pose);
   let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
 
@@ -253,7 +374,7 @@ export function drawScrapSprite(
     ctx.translate(g.x, g.y);
     ctx.rotate(g.rot);
     ctx.filter = "brightness(1.35) saturate(1.6) hue-rotate(-8deg)";
-    ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
+    ctx.drawImage(img, -baseW * anchor, -baseH, baseW, baseH);
     ctx.restore();
   }
 
@@ -263,7 +384,7 @@ export function drawScrapSprite(
   ctx.scale(sx, sy);
   if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
   else if (gassed) ctx.filter = "saturate(0.62) brightness(0.9) hue-rotate(12deg)";
-  ctx.drawImage(img, -baseW * 0.42, -baseH, baseW, baseH);
+  ctx.drawImage(img, -baseW * anchor, -baseH, baseW, baseH);
   ctx.filter = "none";
   ctx.restore();
 
@@ -290,7 +411,7 @@ interface KdFit {
 
 function kdSafeBox(view: ScrapKdView): { top: number; matY: number; maxW: number } {
   const top = view.h * (view.portrait ? 0.155 : view.compact ? 0.16 : 0.11);
-  const matY = view.compact ? view.h * 0.80 : view.portrait ? view.h * 0.868 : view.h * 0.93;
+  const matY = view.compact ? view.h * 0.9 : view.portrait ? view.h * 0.94 : view.h * 0.93;
   return { top, matY, maxW: Math.max(80, view.w - 16) };
 }
 
@@ -299,26 +420,60 @@ function fitKdSprite(
   stage: ScrapKdStage,
   view: ScrapKdView,
   standX: number,
+  sprite: ScrapKdSprite,
 ): { dx: number; drawW: number; drawH: number; matY: number } {
   const box = kdSafeBox(view);
   const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
   const maxH = Math.max(48, box.matY - box.top);
   let drawH: number;
-  if (stage === "flat") {
-    const drawW = Math.min(box.maxW * 0.98, view.w * (view.portrait ? 0.96 : view.compact ? 0.62 : 0.52));
+  const wideCap = view.w * (view.portrait ? 0.92 : view.compact ? 0.4 : 0.44);
+  if (stage === "flat" || sprite === "scrap_kd_flat") {
+    const drawW = Math.min(box.maxW * 0.98, wideCap);
     drawH = drawW / aspect;
-    const cap = maxH * (view.portrait ? 0.38 : 0.46);
+    const cap = maxH * (view.portrait ? 0.22 : 0.42);
     if (drawH > cap) drawH = cap;
-  } else if (stage === "pushup") {
-    drawH = Math.min(maxH * 0.64, view.h * (view.portrait ? 0.32 : view.compact ? 0.44 : 0.44));
+  } else if (stage === "fall" && aspect > 1.8) {
+    const drawW = Math.min(box.maxW * 0.9, view.w * (view.portrait ? 0.56 : view.compact ? 0.5 : 0.46));
+    drawH = drawW / aspect;
+    const cap = maxH * (view.portrait ? 0.28 : view.compact ? 0.56 : 0.52);
+    if (drawH > cap) drawH = cap;
+  } else if (stage === "fall") {
+    drawH = Math.min(maxH * 0.9, view.h * (view.portrait ? 0.3 : view.compact ? 0.58 : 0.68));
+    if (view.portrait && drawH * aspect > view.w * 0.52) drawH = (view.w * 0.52) / aspect;
+  } else if (sprite === "scrap_kd_pushup" || sprite === "scrap_kd_knee") {
+    drawH = Math.min(maxH * 0.72, view.h * (view.portrait ? 0.34 : view.compact ? 0.46 : 0.5));
+    const pushCap = view.w * (view.portrait ? 0.56 : view.compact ? 0.46 : 0.42);
+    if (drawH * aspect > pushCap) drawH = pushCap / aspect;
   } else {
-    drawH = Math.min(maxH * 0.92, view.h * (view.portrait ? 0.50 : view.compact ? 0.50 : 0.70));
+    drawH = Math.min(maxH * 0.92, view.h * (view.portrait ? 0.4 : view.compact ? 0.52 : 0.70));
+    const riseCap = view.w * (view.portrait ? 0.46 : 0.34);
+    if (drawH * aspect > riseCap) drawH = riseCap / aspect;
   }
   if (drawH * aspect > box.maxW) drawH = box.maxW / aspect;
+  if (drawH > maxH) drawH = maxH;
   const drawW = drawH * aspect;
-  const preferX =
-    stage === "flat" || stage === "pushup" ? view.w * (view.portrait ? 0.5 : view.compact ? 0.4 : 0.36) : standX;
-  const dx = clamp(preferX, drawW * 0.5 + 8, view.w - drawW * 0.5 - 8);
+  const downPose =
+    stage === "flat" ||
+    stage === "pushup" ||
+    sprite === "scrap_kd_flat" ||
+    sprite === "scrap_kd_fall_3" ||
+    sprite === "scrap_kd_pushup" ||
+    sprite === "scrap_kd_knee" ||
+    (view.portrait && (stage === "rising" || stage === "fall"));
+  const preferX = downPose
+    ? view.w *
+      (view.portrait
+        ? sprite === "scrap_kd_flat" || stage === "flat"
+          ? 0.5
+          : stage === "fall"
+            ? 0.28
+            : 0.32
+        : view.compact
+          ? 0.4
+          : 0.28)
+    : standX;
+  const leftPad = view.compact ? 120 : 8;
+  const dx = clamp(preferX, drawW * 0.5 + leftPad, view.w - drawW * 0.5 - 8);
   return { dx, drawW, drawH, matY: box.matY };
 }
 
@@ -329,50 +484,33 @@ function kdPoseForStage(
   view: ScrapKdView,
   standX: number,
 ): KdFit | null {
-  const img = getArt(scrapSrc(KD_SPRITE[stage]));
+  const sprite = kdSpriteFor(stage, poseT, view.count);
+  const img = getArt(scrapSrc(sprite));
   if (!img) return null;
-  const fit = fitKdSprite(img, stage, view, standX);
-  const top = kdSafeBox(view).top;
+  const fit = fitKdSprite(img, stage, view, standX, sprite);
   let dx = fit.dx;
-  let dy = fit.matY;
+  let dy = fit.matY + fit.drawH * (1 - spriteFootV(img));
   let rot = 0;
   let sx = 1;
   let sy = 1;
 
   if (stage === "fall") {
     const u = clamp(poseT / KD_FALL, 0, 1);
-    const air = Math.sin(u * Math.PI);
-    dx -= air * (view.portrait ? 16 : 26) + u * (view.portrait ? 18 : 30);
-    dy -= air * (view.portrait ? 62 : view.compact ? 22 : 64) + (1 - u) * 8;
-    rot = -0.08 - u * 0.18;
-    dx = clamp(dx, fit.drawW * 0.5 + 8, view.w - fit.drawW * 0.5 - 8);
-  } else if (stage === "flat") {
-    const landT = Math.max(0, poseT - KD_FALL);
-    if (landT < 0.32) {
-      const bounce = Math.sin((landT / 0.32) * Math.PI) * (view.portrait ? 12 : 8);
-      dy -= bounce;
-      sy = 1 - bounce * 0.006;
-      sx = 1 + bounce * 0.004;
-    } else {
-      dy += Math.sin(t * 2.4) * 1.2;
+    dx -= u * (view.portrait ? 10 : 18);
+    dx = clamp(dx, fit.drawW * 0.5 + (view.compact ? 120 : 8), view.w - fit.drawW * 0.5 - 8);
+    const falling = kdSpriteFor(stage, poseT, view.count);
+    if (falling !== "scrap_kd_fall_1" && falling !== "scrap_kd_flat") {
+      const drop = easeOutCubic(clamp(u / 0.78, 0, 1));
+      const lift = (1 - drop) * (view.compact ? 28 : view.portrait ? 36 : 48);
+      dy -= lift;
     }
   } else if (stage === "pushup") {
-    const strain = Math.sin(t * 9.5);
-    const bob = Math.sin(t * 6.2) * (view.portrait ? 5 : 4);
-    dy -= 2 + bob;
-    dx += Math.sin(t * 17) * 1.6;
-    rot = strain * 0.018;
-    sy = 1 + strain * 0.025;
-    sx = 1 - strain * 0.012;
-  } else {
+    dx += Math.sin(t * 17) * 1.2;
+  } else if (stage === "rising") {
     const rise = getUpRise(poseT);
-    dy += (1 - rise) * (view.portrait ? 18 : 12);
-    dx = lerp(view.w * (view.portrait ? 0.5 : 0.38), standX, rise);
-    dx = clamp(dx, fit.drawW * 0.5 + 8, view.w - fit.drawW * 0.5 - 8);
-    sy = 0.94 + rise * 0.06;
+    dx = lerp(view.w * (view.portrait ? 0.34 : view.compact ? 0.4 : 0.32), standX, rise);
+    dx = clamp(dx, fit.drawW * 0.5 + (view.compact ? 120 : 8), view.w - fit.drawW * 0.5 - 8);
   }
-
-  if (dy - fit.drawH < top) dy = top + fit.drawH;
 
   return { dx, dy, drawW: fit.drawW, drawH: fit.drawH, matY: fit.matY, rot, sx, sy };
 }
@@ -404,40 +542,43 @@ function drawScrapKnockdown(
   stage: ScrapKdStage,
   view: ScrapKdView,
 ): void {
-  const img = getArt(scrapSrc(KD_SPRITE[stage]));
+  const sprite = kdSpriteFor(stage, poseT, view.count);
+  const img = getArt(scrapSrc(sprite));
   const fit = kdPoseForStage(stage, poseT, t, view, standX);
   if (!img || !fit) return;
 
-  const laid = stage === "flat" || stage === "pushup";
-  const shadowRx = laid ? fit.drawW * (stage === "flat" ? 0.48 : 0.4) : fit.drawW * 0.28;
-  const shadowRy = laid ? (view.portrait ? 16 : 12) : 10;
-  ctx.save();
-  ctx.fillStyle = "rgba(8, 6, 12, 0.42)";
-  ctx.beginPath();
-  ctx.ellipse(fit.dx, fit.matY + 3, shadowRx, shadowRy, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  const laid = stage === "flat" || stage === "pushup" || sprite === "scrap_kd_flat";
+  const planted = laid || stage !== "fall" || poseT > KD_FALL * 0.72;
+  const shadowRx = laid ? fit.drawW * (stage === "flat" ? 0.46 : 0.36) : fit.drawW * 0.28;
+  const shadowRy = laid ? 4 : 3;
+  if (planted && sprite !== "scrap_kd_flat" && sprite !== "scrap_kd_pushup") {
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 6, 12, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(fit.dx, fit.matY + 1, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
-  const fade = 0.18;
+  const fade = 0.14;
   let prevStage: ScrapKdStage | null = null;
   let prevAlpha = 0;
-  if (stage === "flat" && poseT < KD_FALL + fade) {
-    prevStage = "fall";
-    prevAlpha = 1 - clamp((poseT - KD_FALL) / fade, 0, 1);
-  } else if (stage === "pushup" && view.count === 5 && view.countT < fade) {
+  if (stage === "pushup" && view.count === 5 && view.countT < fade) {
     prevStage = "flat";
     prevAlpha = 1 - clamp(view.countT / fade, 0, 1);
   } else if (stage === "flat" && view.scrapKd >= 3 && view.count === 8 && view.countT < fade) {
     prevStage = "pushup";
     prevAlpha = 1 - clamp(view.countT / fade, 0, 1);
-  } else if (stage === "rising" && poseT < fade) {
+  } else if (stage === "rising" && poseT < 0.08) {
     prevStage = "pushup";
-    prevAlpha = 1 - clamp(poseT / fade, 0, 1);
+    prevAlpha = 1 - clamp(poseT / 0.08, 0, 1);
   }
 
   if (prevStage && prevAlpha > 0.02) {
-    const prevImg = getArt(scrapSrc(KD_SPRITE[prevStage]));
-    const prevFit = kdPoseForStage(prevStage, prevStage === "fall" ? KD_FALL : poseT, t, view, standX);
+    const prevT = poseT;
+    const prevSprite = kdSpriteFor(prevStage, prevT, view.count);
+    const prevImg = getArt(scrapSrc(prevSprite));
+    const prevFit = kdPoseForStage(prevStage, prevT, t, view, standX);
     if (prevImg && prevFit) drawKdImage(ctx, prevImg, prevFit, prevAlpha);
   }
 
@@ -450,10 +591,11 @@ function drawScrapKnockdown(
       const aspect = guard.naturalWidth / guard.naturalHeight;
       const baseH = standH;
       const baseW = baseH * aspect;
+      const anchor = spriteMetrics(guard).anchor;
       ctx.save();
       ctx.globalAlpha = settle;
       ctx.translate(standX, fit.matY);
-      ctx.drawImage(guard, -baseW * 0.42, -baseH, baseW, baseH);
+      ctx.drawImage(guard, -baseW * anchor, -baseH, baseW, baseH);
       ctx.restore();
     }
   }

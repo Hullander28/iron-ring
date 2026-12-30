@@ -69,7 +69,12 @@ export function drawScrapSwingFx(
 
   const body = kind === "body";
   const superHit = kind === "super";
-  const tip = scrapGloveTip(layout.scrapX, layout.scrapFeet, layout.scrapH, pose, poseT, t, false, layout.portrait);
+  const tip = scrapGloveTip(layout.scrapX, layout.scrapFeet, layout.scrapH, pose, poseT, t, false, layout.portrait, {
+    w: layout.w,
+    rivalX: layout.rivalX,
+    rivalH: layout.rivalH,
+    shift: layout.shift,
+  });
   if (!tip) return;
 
   const reach = prog.phase === "extend" ? easeOutCubic(prog.extend) : 1 - prog.follow * 0.65;
@@ -95,11 +100,15 @@ export function drawScrapSwingFx(
     0.7 + reach * 0.22,
   );
 
-  if (prog.phase === "follow" && prog.follow < 0.82 && (connected || blocked)) {
-    const ix = layout.rivalX + layout.shift - layout.rivalH * 0.08;
-    const iy = layout.rivalFeet - layout.rivalH * (body ? 0.42 : 0.84);
-    if (blocked) drawClash(ctx, ix, iy, layout.rivalH * 0.12, "#9ad8ff");
-    else drawImpactBurst(ctx, ix, iy, layout.rivalH * (superHit ? 0.16 : 0.11), superHit);
+  if (prog.phase === "follow" && prog.follow < 0.42 && (connected || blocked)) {
+    const anchors = rivalAnchors(layout);
+    const rivalNear = layout.rivalX + layout.shift - layout.rivalH * (body ? 0.2 : 0.16);
+    const hit = {
+      x: Math.max(tip.x, rivalNear),
+      y: body ? tip.y : superHit ? Math.min(tip.y, anchors.chest.y) : tip.y,
+    };
+    if (blocked) drawClash(ctx, hit.x, hit.y, layout.rivalH * 0.12, "#9ad8ff");
+    else drawImpactBurst(ctx, hit.x, hit.y, layout.rivalH * (superHit ? 0.16 : 0.11), superHit);
   }
 }
 
