@@ -28,6 +28,16 @@ export default defineConfig({
       },
     },
     {
+      name: "mobile-landscape",
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 915, height: 412 },
+        deviceScaleFactor: 3,
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+    {
       name: "desktop",
       use: {
         viewport: { width: 1280, height: 800 },

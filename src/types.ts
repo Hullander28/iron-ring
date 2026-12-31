@@ -7,7 +7,8 @@ export type Screen =
   | "shop"
   | "result"
   | "codex"
-  | "controls";
+  | "controls"
+  | "settings";
 
 export type Side = "left" | "right" | "center";
 export type Height = "high" | "low" | "overhead";

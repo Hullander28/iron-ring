@@ -104,8 +104,13 @@ export class Input {
     superBtn?.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      superBtn.classList.add("hot");
       this.fire("super");
     });
+    const clearSuper = () => superBtn?.classList.remove("hot");
+    superBtn?.addEventListener("pointerup", clearSuper);
+    superBtn?.addEventListener("pointercancel", clearSuper);
+    superBtn?.addEventListener("lostpointercapture", clearSuper);
   }
 
   beginFrame(): void {
