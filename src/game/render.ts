@@ -153,7 +153,7 @@ export function renderFight(
     drawGuardSheen(ctx, layout, s.scrapPose, t);
   }
 
-  if (s.trashT > 0) {
+  if (s.trashT > 0 && s.phase !== "count" && s.phase !== "knockdown") {
     drawSpeechBubble(ctx, w, h, s.trash, s.rival.id, rivalX + shift, rivalFeet, rivalH, view.portrait, view.compact);
   }
 
@@ -236,17 +236,17 @@ function drawSpeechBubble(
   const rivalHeadY = rivalFeet - rivalH;
   const hudSafe = hudClearance(h, portrait, compact);
   const roomLeft = Math.max(96, rivalLeft - 18);
-  const tw = Math.min(portrait ? 168 : compact ? 230 : 270, w * (portrait ? 0.44 : 0.34), roomLeft);
-  const bh = compact ? 46 : portrait ? 58 : 54;
-  const bx = Math.max(8, rivalLeft - tw - 12);
-  let by = hudSafe;
+  const tw = Math.min(portrait ? 156 : compact ? 210 : 250, w * (portrait ? 0.42 : 0.32), roomLeft);
+  const bh = compact ? 42 : portrait ? 50 : 48;
+  const bx = Math.max(8, rivalLeft - tw - 10);
+  let by = hudSafe + 4;
   if (portrait) {
-    by = Math.max(8, Math.min(hudSafe, rivalHeadY - bh - 10));
-  } else if (by + bh > rivalHeadY + rivalH * 0.22) {
-    by = Math.max(hudSafe, rivalHeadY - bh - 8);
+    by = Math.max(hudSafe + 2, Math.min(hudSafe + 6, rivalHeadY - bh - 18));
+  } else if (by + bh > rivalHeadY + rivalH * 0.18) {
+    by = Math.max(hudSafe + 2, rivalHeadY - bh - 10);
   }
   if (!portrait && bx + tw > rivalLeft - 6) {
-    by = Math.max(hudSafe, rivalHeadY - bh - 10);
+    by = Math.max(hudSafe + 2, rivalHeadY - bh - 12);
   }
 
   ctx.save();
@@ -259,7 +259,7 @@ function drawSpeechBubble(
   ctx.stroke();
   const tailFromX = bx + tw - 18;
   const tailToX = Math.min(rivalLeft + 6, rivalX - rivalW * 0.18);
-  const tailToY = rivalHeadY + rivalH * 0.1;
+  const tailToY = Math.min(rivalHeadY + rivalH * 0.08, by + bh + 28);
   ctx.beginPath();
   ctx.moveTo(tailFromX - 8, by + bh - 2);
   ctx.lineTo(tailToX, tailToY);
@@ -271,9 +271,9 @@ function drawSpeechBubble(
   ctx.fillStyle = "#fff";
   ctx.fillRect(tailFromX - 6, by + bh - 6, 16, 8);
   ctx.fillStyle = "#1a1210";
-  ctx.font = `700 ${compact || tw < 170 ? 12 : 14}px Oswald, sans-serif`;
+  ctx.font = `700 ${compact || tw < 170 ? 11 : 13}px Oswald, sans-serif`;
   ctx.textAlign = "center";
-  wrapText(ctx, text, bx + tw / 2, by + (compact ? 16 : 20), tw - 16, compact ? 13 : 15);
+  wrapText(ctx, text, bx + tw / 2, by + (compact ? 15 : 18), tw - 16, compact ? 12 : 14);
   ctx.restore();
 }
 

@@ -3,7 +3,7 @@ import { ArcadeAudio } from "./audio";
 import { boutArtReady, fighterSrc, portraitSrc, preloadAllGameplayArt, preloadBout, scrapSrc } from "./art";
 import { CIRCUITS } from "./data/circuits";
 import { RIVALS, rivalByBout } from "./data/roster";
-import { GEAR, SUPPLEMENTS, TRAIN_COST, TRAIN_STATIONS, gearById, scrapLook, unlockedGear } from "./data/shop";
+import { GEAR, SUPPLEMENTS, TRAIN_COST, TRAIN_STATIONS, gearById, unlockedGear } from "./data/shop";
 import { canvasDpr, renderFight } from "./game/render";
 import {
   beginFight,
@@ -30,9 +30,11 @@ const input = new Input();
 let screen: Screen = "title";
 let selectedBout = 1;
 let shopTab: "supps" | "train" | "gear" = "supps";
+let gearSlot: GearSlot = "gloves";
 let pendingSupps: string[] = [];
 let fight: CombatState | null = null;
 let fightPaused = false;
+let uiPaused = false;
 let lastResult: { won: boolean; cash: number; practice: boolean } | null = null;
 let canvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
@@ -40,14 +42,32 @@ let raf = 0;
 let lastT = 0;
 let introT = 0;
 let shopFrom: "corner" | "hub" | "vs" = "hub";
+let settingsFrom: "title" | "pause" = "title";
 
 function persist(): void {
   writeSave(save);
   audio.setMutes(save.muteSfx, save.muteMusic);
 }
 
+function buzz(ms = 12): void {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // Vibration is optional and may be blocked by the browser.
+  }
+}
+
+function tap(): void {
+  audio.unlock();
+  audio.ui();
+  buzz(10);
+}
+
 function go(next: Screen): void {
-  if (screen === "fight" && next !== "fight") input.reset();
+  if (screen === "fight" && next !== "fight") {
+    input.reset();
+    uiPaused = false;
+  }
   screen = next;
   render();
 }
@@ -79,6 +99,7 @@ async function launchFight(): Promise<void> {
   }
   fight = createFight(selectedBout, save, save.practice && save.cleared[selectedBout - 1] === true, pendingSupps);
   fightPaused = false;
+  uiPaused = false;
   introT = 0;
   go("fight");
   audio.bell();
@@ -122,7 +143,7 @@ function buySupp(id: string): void {
     pendingSupps.push(id);
   }
   persist();
-  audio.ui();
+  tap();
   render();
 }
 
@@ -134,7 +155,7 @@ function buyTrain(key: TrainKey): void {
   save.cash -= cost;
   save.training[key] = tier + 1;
   persist();
-  audio.ui();
+  tap();
   render();
 }
 
@@ -148,8 +169,15 @@ function buyOrEquip(id: string): void {
   }
   save.equipped[item.slot] = id;
   persist();
-  audio.ui();
+  tap();
   render();
+}
+
+function setUiPaused(on: boolean): void {
+  uiPaused = on;
+  const layer = document.querySelector(".pause-layer");
+  layer?.classList.toggle("open", on);
+  if (on) input.reset();
 }
 
 function render(): void {
@@ -162,33 +190,49 @@ function render(): void {
   else if (screen === "shop") app.innerHTML = shopHtml(false);
   else if (screen === "result") app.innerHTML = resultHtml();
   else if (screen === "codex") app.innerHTML = codexHtml();
+  else if (screen === "settings") app.innerHTML = settingsHtml();
   else app.innerHTML = controlsHtml();
   bind();
   if (screen === "fight") startLoop();
 }
 
 function titleHtml(): string {
-  return `<div class="shell menu title-screen">
-    <h1 class="brand">IRON RING</h1>
-    <p class="tag">SCRAP THE UNDERDOG · 20 BOUTS · 4 CIRCUITS</p>
-    <p class="cash">RING CASH $${save.cash}</p>
-    <div class="row">
-      <button class="btn hot" data-go="circuits">ENTER THE RING</button>
-      <button class="btn teal" data-go="shop">GYM SHOP</button>
-      <button class="btn" data-go="codex">ROSTER CODEX</button>
-      <button class="btn ghost" data-go="controls">CONTROLS</button>
+  const cleared = save.cleared.filter(Boolean).length;
+  const next = rivalByBout(Math.min(20, save.unlockedBout));
+  return `<div class="shell menu">
+    <div class="topbar">
+      <div class="grow">
+        <h1 class="brand">IRON RING</h1>
+        <p class="tag">SCRAP THE UNDERDOG</p>
+      </div>
+      <span class="chip">$${save.cash}</span>
     </div>
-    <div class="title-art"><img class="hero-art" src="./art/00_style_reference.jpg" alt="Iron Ring gameplay look" /></div>
-    <div class="title-art"><img class="sheet" src="./art/01_scrap.jpg" alt="Scrap character sheet" /></div>
-    <div class="row">
-      <label class="toggle"><input type="checkbox" data-mute="sfx" ${save.muteSfx ? "checked" : ""}/> Mute Sound</label>
-      <label class="toggle"><input type="checkbox" data-mute="music" ${save.muteMusic ? "checked" : ""}/> Mute Music</label>
-      <label class="toggle"><input type="checkbox" data-practice ${save.practice ? "checked" : ""}/> Practice / Spar rematch</label>
+    <div class="screen-body">
+      <div class="title-hero">
+        <div class="title-art">
+          <img src="${scrapSrc("scrap_guard")}" alt="Scrap ready to fight" />
+        </div>
+        <div class="stack">
+          <div class="stat-row">
+            <span class="chip">BOUT ${next.bout}</span>
+            <span class="chip">${cleared}/20 CLEARED</span>
+            <span class="chip">${next.short}</span>
+          </div>
+          <button class="btn hot xl" data-fight-now>ENTER THE RING</button>
+          <div class="nav-row">
+            <button class="btn teal" data-go="circuits">CIRCUITS</button>
+            <button class="btn" data-go="shop">GYM SHOP</button>
+            <button class="btn ghost" data-go="settings">SETTINGS</button>
+          </div>
+          <button class="btn ghost" data-go="codex">ROSTER CODEX</button>
+        </div>
+      </div>
     </div>
   </div>`;
 }
 
 function circuitsHtml(): string {
+  const nextBout = Math.min(20, save.unlockedBout);
   const cards = CIRCUITS.map((c) => {
     const bouts = RIVALS.filter((r) => r.circuit === c.id)
       .map((r) => {
@@ -202,42 +246,48 @@ function circuitsHtml(): string {
       })
       .join("");
     return `<article class="circuit-card">
-      <img class="poster" src="${c.poster}" alt="${c.name} lineup" />
-      <h2 style="font-family:Bangers,Impact,sans-serif;color:${c.accent};margin:8px 0 0">CIRCUIT ${c.id}: ${c.name.toUpperCase()}</h2>
+      <h2 style="color:${c.accent}">CIRCUIT ${c.id}: ${c.name.toUpperCase()}</h2>
       <p class="tag">${c.subtitle}</p>
       <div class="bout-row">${bouts}</div>
     </article>`;
   }).join("");
   return `<div class="shell menu">
-    <div class="row"><button class="btn ghost" data-go="title">BACK</button><span class="cash">$${save.cash}</span></div>
-    <h1 class="brand" style="font-size:48px">CIRCUIT SELECT</h1>
-    <div class="circuit-grid">${cards}</div>
+    <div class="topbar">
+      <button class="btn ghost icon" data-go="title" aria-label="Back">←</button>
+      <h1 class="page-title grow">CIRCUITS</h1>
+      <span class="cash">$${save.cash}</span>
+    </div>
+    <div class="screen-body">
+      <div class="circuit-grid">${cards}</div>
+    </div>
+    <div class="screen-foot">
+      <button class="btn hot xl" data-bout="${nextBout}">FIGHT BOUT ${nextBout}</button>
+    </div>
   </div>`;
 }
 
 function vsHtml(): string {
   const r = rivalByBout(selectedBout);
   const ready = boutArtReady(r.circuit, r.id);
+  const boosts = pendingSupps.length ? pendingSupps.join(", ") : "No boosts";
   return `<div class="shell vs">
-    <div class="vs-fighter">
-      <img class="vs-portrait" src="${portraitSrc("scrap")}" alt="Scrap"/>
+    <div class="vs-fighter scrap">
       <img class="vs-sprite" src="${scrapSrc("scrap_guard")}" alt="Scrap stance"/>
       <h2>SCRAP</h2>
       <p>THE UNDERDOG</p>
     </div>
     <div class="vs-mid">
+      <button class="btn ghost icon" data-go="circuits" aria-label="Back">←</button>
       <h2>VS</h2>
-      <p>BOUT ${r.bout}</p>
-      <p>${r.title}</p>
-      <p>${pendingSupps.length ? `Boosts: ${pendingSupps.join(", ")}` : "No supplements"}</p>
-      <div class="row">
+      <p class="tag">BOUT ${r.bout} · ${r.title}</p>
+      <p class="vs-quote">${r.trash[0]}</p>
+      <p class="muted">${boosts}</p>
+      <div class="stack">
+        <button class="btn hot xl" data-fight>${ready ? "FIGHT!" : "LOADING..."}</button>
         <button class="btn teal" data-go="shop-pre">CORNER SHOP</button>
-        <button class="btn hot" data-fight>${ready ? "FIGHT!" : "LOADING..."}</button>
-        <button class="btn ghost" data-go="circuits">BACK</button>
       </div>
     </div>
-    <div class="vs-fighter">
-      <img class="vs-portrait" src="${portraitSrc(r.id)}" alt="${r.name}"/>
+    <div class="vs-fighter rival">
       <img class="vs-sprite" src="${fighterSrc(r.id)}" alt="${r.name}"/>
       <h2>${r.short}</h2>
       <p>${r.tellCue}</p>
@@ -263,7 +313,10 @@ function fightHtml(): string {
           </div>
         </div>
       </div>
-      <div class="clock"><span id="round-label">ROUND 1</span><b id="clock">1:30</b><span>CHAMPIONSHIP BOUT</span></div>
+      <div class="clock-wrap">
+        <div class="clock"><span id="round-label">ROUND 1</span><b id="clock">1:30</b></div>
+        <button class="pause-btn" id="pause-btn" type="button" aria-label="Pause">II</button>
+      </div>
       <div class="hud-card right">
         <div class="hud-copy">
           <div class="hud-name">${r.short}</div>
@@ -285,7 +338,7 @@ function fightHtml(): string {
       <div class="ko-meter" id="ko-meter"><i id="ko-fill"></i><b id="ko-max">MAX</b></div>
       <div class="ko-state" id="ko-state">LAND HITS TO FILL</div>
     </div>
-    <div class="hint">W/↑ Block Head · S/↓ Block Body<br/>A/D or ←/→ Dodge · J/K Punch · Space Super</div>
+    <div class="hint">W/↑ Head · S/↓ Body · A/D Dodge · J/K Punch · Space Super · Esc Pause</div>
     <div class="pad-dock">
       <div class="dpad" id="dpad" role="group" aria-label="D-pad">
         <div class="dpad-arm up"><b>▲</b><small>HEAD</small></div>
@@ -302,82 +355,99 @@ function fightHtml(): string {
         </div>
       </div>
     </div>
+    <div class="pause-layer ${uiPaused ? "open" : ""}" role="dialog" aria-label="Paused">
+      <div class="pause-card">
+        <h2>PAUSED</h2>
+        <button class="btn hot" data-resume>RESUME</button>
+        <div class="pause-audio">
+          <button class="btn teal" data-toggle-sfx>${save.muteSfx ? "SOUND OFF" : "SOUND ON"}</button>
+          <button class="btn teal" data-toggle-music>${save.muteMusic ? "MUSIC OFF" : "MUSIC ON"}</button>
+        </div>
+        <button class="btn ghost" data-go="settings-pause">SETTINGS</button>
+        <button class="btn ghost" data-quit-fight>QUIT TO CIRCUITS</button>
+      </div>
+    </div>
   </div>`;
 }
 
 function shopHtml(corner: boolean): string {
   const tabs = `<div class="tabs">
-    <button class="btn ${shopTab === "supps" ? "hot" : "ghost"}" data-tab="supps">SUPPLEMENTS</button>
-    <button class="btn ${shopTab === "train" ? "hot" : "ghost"}" data-tab="train">TRAINING</button>
-    <button class="btn ${shopTab === "gear" ? "hot" : "ghost"}" data-tab="gear">ATTIRE & GEAR</button>
+    <button class="btn ${shopTab === "supps" ? "hot" : "ghost"}" data-tab="supps">SUPPS</button>
+    <button class="btn ${shopTab === "train" ? "hot" : "ghost"}" data-tab="train">TRAIN</button>
+    <button class="btn ${shopTab === "gear" ? "hot" : "ghost"}" data-tab="gear">GEAR</button>
   </div>`;
   let body = "";
   if (shopTab === "supps") {
     body = SUPPLEMENTS.filter((s) => (corner ? s.corner : true))
-      .map((s) => `<div class="shop-item"><div><h3>${s.name}</h3><p>${s.blurb} · $${s.cost}${s.corner ? " · CORNER" : ""}</p></div>
+      .map((s) => `<div class="shop-item"><div><h3>${s.name}</h3><p>${s.blurb} · $${s.cost}</p></div>
         <button class="btn" data-supp="${s.id}" ${save.cash < s.cost || (!s.corner && pendingSupps.length >= 2) ? "disabled" : ""}>BUY</button></div>`)
       .join("");
-    body += `<p>Active this bout: ${pendingSupps.join(", ") || "none"} (max 2)</p>`;
+    body += `<p class="muted">Active this bout: ${pendingSupps.join(", ") || "none"} (max 2)</p>`;
   } else if (shopTab === "train") {
     body = TRAIN_STATIONS.map((st) => {
       const tier = save.training[st.key];
       const cost = tier >= 5 ? 0 : TRAIN_COST[tier]!;
-      return `<div class="shop-item"><div><h3>${st.name} · T${tier}/5</h3><p>${st.blurb}</p></div>
+      const pips = Array.from({ length: 5 }, (_, i) => `<i class="${i < tier ? "on" : ""}"></i>`).join("");
+      return `<div class="shop-item"><div><h3>${st.name}</h3><p>${st.blurb}</p><div class="train-pips">${pips}</div></div>
         <button class="btn" data-train="${st.key}" ${tier >= 5 || save.cash < cost ? "disabled" : ""}>${tier >= 5 ? "MAX" : `$${cost}`}</button></div>`;
     }).join("");
   } else {
-    const look = scrapLook(save);
     const slots: GearSlot[] = ["gloves", "boots", "attire", "wraps"];
-    body = `<div class="scrap-preview" style="--glove:${look.gloves};--tank:${look.tank};--bandana:${look.bandana};--boots:${look.boots}">
+    body = `<div class="scrap-preview">
       <img src="${scrapSrc("scrap_guard")}" alt="Scrap gear preview" />
-      <div class="gear-emblem" title="Equipped gear"></div>
-      <div class="gear-chips">
-        <span style="background:${look.gloves}">GLOVES</span>
-        <span style="background:${look.boots}">BOOTS</span>
-        <span style="background:${look.tank}">ATTIRE</span>
-        <span style="background:${look.wraps};color:#1a1210">WRAPS</span>
-      </div>
+    </div>
+    <div class="slot-row">
+      ${slots.map((slot) => `<button class="btn ${gearSlot === slot ? "hot" : "ghost"}" data-slot="${slot}">${slot.toUpperCase()}</button>`).join("")}
     </div>`;
-    body += slots
-      .map((slot) => {
-        const items = GEAR.filter((g) => g.slot === slot)
-          .map((g) => {
-            const open = unlockedGear(save, g);
-            const owned = save.owned.includes(g.id);
-            const eq = save.equipped[slot] === g.id;
-            const label = !open ? `Beat Bout ${g.unlockBout}` : eq ? "EQUIPPED" : owned ? "EQUIP" : g.cost === 0 ? "CLAIM" : `$${g.cost}`;
-            return `<div class="shop-item"><div><h3>${g.name}</h3><p>${g.perk}</p></div>
-              <button class="btn ${eq ? "teal" : ""}" data-gear="${g.id}" ${!open || (!owned && save.cash < g.cost) ? "disabled" : ""}>${label}</button></div>`;
-          })
-          .join("");
-        return `<h2 style="font-family:Bangers,Impact,sans-serif;color:#1ec8c0">${slot.toUpperCase()}</h2>${items}`;
+    body += GEAR.filter((g) => g.slot === gearSlot)
+      .map((g) => {
+        const open = unlockedGear(save, g);
+        const owned = save.owned.includes(g.id);
+        const eq = save.equipped[gearSlot] === g.id;
+        const label = !open ? `Bout ${g.unlockBout}` : eq ? "ON" : owned ? "EQUIP" : g.cost === 0 ? "CLAIM" : `$${g.cost}`;
+        return `<div class="shop-item"><div><h3>${g.name}</h3><p>${g.perk}</p></div>
+          <button class="btn ${eq ? "teal" : ""}" data-gear="${g.id}" ${!open || (!owned && save.cash < g.cost) ? "disabled" : ""}>${label}</button></div>`;
       })
       .join("");
   }
   const back = corner
-    ? `<button class="btn hot" data-next-round>NEXT ROUND</button>`
+    ? `<button class="btn hot xl" data-next-round>NEXT ROUND</button>`
     : shopFrom === "vs"
       ? `<button class="btn hot" data-go="vs">BACK TO VS</button>`
-      : `<button class="btn ghost" data-go="title">BACK</button>`;
+      : `<button class="btn ghost icon" data-go="title" aria-label="Back">←</button>`;
   return `<div class="shell shop overlay-ui">
-    <div class="row">${back}<span class="cash">RING CASH $${save.cash}</span></div>
-    <h1 class="brand" style="font-size:42px">${corner ? "CORNER BREAK" : "GYM & CORNER SHOP"}</h1>
-    ${tabs}${body}
+    <div class="topbar">
+      ${corner ? `<h1 class="page-title grow">CORNER</h1>` : `${back}<h1 class="page-title grow">GYM SHOP</h1>`}
+      <span class="cash">$${save.cash}</span>
+    </div>
+    <div class="screen-body">
+      ${tabs}${body}
+    </div>
+    ${corner ? `<div class="screen-foot">${back}</div>` : ""}
   </div>`;
 }
 
 function resultHtml(): string {
   const r = lastResult;
   const rival = rivalByBout(selectedBout);
+  const nextBout = r?.won && selectedBout < 20 ? selectedBout + 1 : 0;
+  const canNext = nextBout > 0 && (nextBout <= save.unlockedBout || (save.practice && save.cleared[nextBout - 1]));
   return `<div class="shell result">
-    <h1 class="brand">${r?.won ? "WINNER!" : "DOWN FOR NOW"}</h1>
-    <p class="tag">${rival.name} · ${r?.won ? "SCRAP TAKES IT" : "GET BACK UP"}</p>
-    <p class="cash">PURSE +$${r?.cash ?? 0} · TOTAL $${save.cash}</p>
-    <img class="sheet sprite-sheet" src="${fighterSrc(rival.id)}" alt="${rival.name}" />
-    <div class="row">
-      <button class="btn teal" data-go="shop">SHOP</button>
-      <button class="btn" data-bout="${selectedBout}">REMATCH</button>
-      <button class="btn hot" data-go="circuits">CIRCUITS</button>
+    <div class="screen-body">
+      <div class="result-card">
+        <div>
+          <h1 class="brand">${r?.won ? "WINNER!" : "DOWN FOR NOW"}</h1>
+          <p class="tag">${rival.name} · ${r?.won ? "SCRAP TAKES IT" : "GET BACK UP"}</p>
+          <p class="cash">PURSE +$${r?.cash ?? 0} · TOTAL $${save.cash}</p>
+        </div>
+        <img src="${fighterSrc(rival.id)}" alt="${rival.name}" />
+        <div class="result-actions">
+          ${canNext ? `<button class="btn hot xl" data-bout="${nextBout}">NEXT BOUT</button>` : `<button class="btn hot xl" data-go="circuits">CIRCUITS</button>`}
+          <button class="btn" data-bout="${selectedBout}">REMATCH</button>
+          <button class="btn teal" data-go="shop">SHOP</button>
+          ${canNext ? `<button class="btn ghost" data-go="circuits">CIRCUITS</button>` : ""}
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -386,42 +456,69 @@ function codexHtml(): string {
   const cards = RIVALS.map((r) => {
     return `<article class="codex-card">
       <img src="${portraitSrc(r.id)}" alt="${r.name}" />
-      <h2 style="font-family:Bangers,Impact,sans-serif;color:#ffd24a">BOUT ${r.bout} · ${r.name}</h2>
-      <p>${r.title}</p>
-      <p><b>Tell:</b> ${r.tellCue} (${(r.tellMs / 1000).toFixed(2)}s)</p>
-      <p><b>Gimmick:</b> ${r.gimmick}</p>
-      <p><b>KO Super:</b> ${r.superMoment}</p>
-      <p><b>Talk:</b> ${r.trash[0]}</p>
+      <div>
+        <h2>BOUT ${r.bout} · ${r.name}</h2>
+        <p>${r.title}</p>
+        <p><b>Tell:</b> ${r.tellCue}</p>
+        <details>
+          <summary>More</summary>
+          <p><b>Gimmick:</b> ${r.gimmick}</p>
+          <p><b>KO Super:</b> ${r.superMoment}</p>
+          <p><b>Talk:</b> ${r.trash[0]}</p>
+        </details>
+      </div>
     </article>`;
   }).join("");
   return `<div class="shell codex">
-    <div class="row"><button class="btn ghost" data-go="title">BACK</button></div>
-    <h1 class="brand" style="font-size:48px">ROSTER CODEX</h1>
-    <img class="sheet sprite-sheet" src="${scrapSrc("scrap_guard")}" alt="Scrap" />
-    <div class="codex-grid">${cards}</div>
-    <img class="poster" src="./art/circuit_1_lineup.jpg" alt="Circuit 1" />
-    <img class="poster" src="./art/circuit_2_lineup.jpg" alt="Circuit 2" />
-    <img class="poster" src="./art/circuit_3_lineup.jpg" alt="Circuit 3" />
-    <img class="poster" src="./art/circuit_4_lineup.jpg" alt="Circuit 4" />
+    <div class="topbar">
+      <button class="btn ghost icon" data-go="title" aria-label="Back">←</button>
+      <h1 class="page-title grow">ROSTER CODEX</h1>
+    </div>
+    <div class="screen-body"><div class="codex-grid">${cards}</div></div>
+  </div>`;
+}
+
+function settingsHtml(): string {
+  const back = settingsFrom === "pause" ? "fight" : "title";
+  return `<div class="shell settings">
+    <div class="topbar">
+      <button class="btn ghost icon" data-settings-back="${back}" aria-label="Back">←</button>
+      <h1 class="page-title grow">SETTINGS</h1>
+    </div>
+    <div class="screen-body">
+      <div class="settings-list">
+        <label class="toggle"><span>Mute Sound</span><input type="checkbox" data-mute="sfx" ${save.muteSfx ? "checked" : ""}/></label>
+        <label class="toggle"><span>Mute Music</span><input type="checkbox" data-mute="music" ${save.muteMusic ? "checked" : ""}/></label>
+        <label class="toggle"><span>Practice / Spar rematch</span><input type="checkbox" data-practice ${save.practice ? "checked" : ""}/></label>
+      </div>
+      <h2 class="page-title" style="margin:16px 0 8px;font-size:28px">CONTROLS</h2>
+      ${controlsBody()}
+    </div>
   </div>`;
 }
 
 function controlsHtml(): string {
   return `<div class="shell menu">
-    <button class="btn ghost" data-go="title">BACK</button>
-    <h1 class="brand" style="font-size:48px">CONTROLS</h1>
-    <p>Phone: D-pad Left/Right dodge, Up blocks head, Down blocks body. Hold Down + L/R for a body blow. SUPER when the combo meter is full.</p>
-    <p>PC: W/↑ Block Head · S/↓ Block Body · A/D or ←/→ Dodge · J/K Punch · Space Super. Hold Down + J/K for a body blow.</p>
-    <p>Gamepad: D-pad / stick, Up head guard, Down body guard, X/B punch, RB/Y Super.</p>
-    <img class="hero-art" src="./art/00_style_reference.jpg" alt="Style reference" />
+    <div class="topbar">
+      <button class="btn ghost icon" data-go="title" aria-label="Back">←</button>
+      <h1 class="page-title grow">CONTROLS</h1>
+    </div>
+    <div class="screen-body">${controlsBody()}</div>
+  </div>`;
+}
+
+function controlsBody(): string {
+  return `<div class="control-grid">
+    <article class="control-card"><h3>PHONE</h3><p>D-pad Left/Right dodge, Up blocks head, Down blocks body. Hold Down + L/R for a body blow. SUPER when the combo meter is full. Pause sits under the round timer.</p></article>
+    <article class="control-card"><h3>PC</h3><p>W/↑ Block Head · S/↓ Block Body · A/D or ←/→ Dodge · J/K Punch · Space Super · Esc Pause. Hold Down + J/K for a body blow.</p></article>
+    <article class="control-card"><h3>GAMEPAD</h3><p>D-pad / stick, Up head guard, Down body guard, X/B punch, RB/Y Super, Start pause.</p></article>
   </div>`;
 }
 
 function bind(): void {
   app.querySelectorAll<HTMLElement>("[data-go]").forEach((el) => {
     el.addEventListener("click", () => {
-      audio.unlock();
-      audio.ui();
+      tap();
       const dest = el.dataset.go;
       if (dest === "shop-pre") {
         shopFrom = "vs";
@@ -430,18 +527,25 @@ function bind(): void {
         shopFrom = "hub";
         fight = null;
         go("shop");
+      } else if (dest === "settings-pause") {
+        settingsFrom = "pause";
+        go("settings");
       } else go(dest as Screen);
     });
   });
+  app.querySelector("[data-fight-now]")?.addEventListener("click", () => {
+    tap();
+    startBout(Math.min(20, save.unlockedBout), save.practice && save.cleared[save.unlockedBout - 1] === true);
+  });
   app.querySelectorAll<HTMLButtonElement>("[data-bout]").forEach((el) => {
     el.addEventListener("click", () => {
-      audio.unlock();
+      tap();
       const b = Number(el.dataset.bout);
       startBout(b, save.practice && save.cleared[b - 1] === true);
     });
   });
   app.querySelector("[data-fight]")?.addEventListener("click", () => {
-    audio.unlock();
+    tap();
     void launchFight();
   });
   app.querySelectorAll<HTMLInputElement>("[data-mute]").forEach((el) => {
@@ -455,9 +559,25 @@ function bind(): void {
     save.practice = (e.target as HTMLInputElement).checked;
     persist();
   });
+  app.querySelector("[data-settings-back]")?.addEventListener("click", () => {
+    tap();
+    const dest = (app.querySelector("[data-settings-back]") as HTMLElement).dataset.settingsBack;
+    if (dest === "fight" && fight) {
+      uiPaused = true;
+      go("fight");
+    } else go("title");
+  });
   app.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((el) => {
     el.addEventListener("click", () => {
+      tap();
       shopTab = el.dataset.tab as typeof shopTab;
+      render();
+    });
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((el) => {
+    el.addEventListener("click", () => {
+      tap();
+      gearSlot = el.dataset.slot as GearSlot;
       render();
     });
   });
@@ -472,6 +592,7 @@ function bind(): void {
   });
   app.querySelector("[data-next-round]")?.addEventListener("click", () => {
     if (!fight) return;
+    tap();
     startRound(fight, save);
     go("fight");
     audio.bell();
@@ -488,9 +609,43 @@ function bind(): void {
     };
     input.bindFightControls(app);
     app.querySelector("#dpad")?.addEventListener("pointerdown", () => audio.unlock());
-    app.querySelector("#ko-btn")?.addEventListener("pointerdown", () => audio.unlock());
+    app.querySelector("#ko-btn")?.addEventListener("pointerdown", () => {
+      audio.unlock();
+      buzz(10);
+    });
     app.querySelectorAll("[data-punch]").forEach((el) => {
-      el.addEventListener("pointerdown", () => audio.unlock());
+      el.addEventListener("pointerdown", () => {
+        audio.unlock();
+        buzz(8);
+      });
+    });
+    app.querySelector("#pause-btn")?.addEventListener("click", () => {
+      tap();
+      setUiPaused(true);
+    });
+    app.querySelector("[data-resume]")?.addEventListener("click", () => {
+      tap();
+      setUiPaused(false);
+    });
+    app.querySelector("[data-toggle-sfx]")?.addEventListener("click", () => {
+      save.muteSfx = !save.muteSfx;
+      persist();
+      tap();
+      const btn = app.querySelector("[data-toggle-sfx]");
+      if (btn) btn.textContent = save.muteSfx ? "SOUND OFF" : "SOUND ON";
+    });
+    app.querySelector("[data-toggle-music]")?.addEventListener("click", () => {
+      save.muteMusic = !save.muteMusic;
+      persist();
+      tap();
+      const btn = app.querySelector("[data-toggle-music]");
+      if (btn) btn.textContent = save.muteMusic ? "MUSIC OFF" : "MUSIC ON";
+    });
+    app.querySelector("[data-quit-fight]")?.addEventListener("click", () => {
+      tap();
+      audio.stopMusic();
+      fight = null;
+      go("circuits");
     });
   }
 }
@@ -506,7 +661,8 @@ function startLoop(): void {
     lastT = now;
     resize();
     input.beginFrame();
-    if (fightPaused) {
+    if (input.consume("pause") && !fightPaused) setUiPaused(!uiPaused);
+    if (fightPaused || uiPaused) {
       const dpr = canvasDpr();
       renderFight(ctx, canvas.width / dpr, canvas.height / dpr, fight, save, now / 1000);
       paintHud();
@@ -604,6 +760,7 @@ function paintHud(): void {
   if (hpR) hpR.style.width = `${(fight.rivalHp / fight.rivalMax) * 100}%`;
   if (clock) clock.textContent = formatClock(fight.clock);
   if (round) round.textContent = `ROUND ${fight.round}`;
+  document.querySelector(".fight-wrap")?.classList.toggle("counting", fight.phase === "count" || fight.phase === "knockdown");
   if (ko) ko.style.width = `${fight.ko}%`;
   meter?.classList.toggle("max", fight.ko >= 100);
   btn?.classList.toggle("ready", fight.ko >= 100);
@@ -664,6 +821,9 @@ function formatClock(t: number): string {
 
 input.attach(app);
 window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && screen === "fight" && !fightPaused) setUiPaused(true);
+});
 
 declare global {
   interface Window {

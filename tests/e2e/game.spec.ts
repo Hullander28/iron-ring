@@ -41,7 +41,6 @@ async function snap(page: Page): Promise<FightSnap> {
 async function enterFight(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "ENTER THE RING" }).click();
-  await page.locator("[data-bout='1']").click();
   await page.waitForFunction(() => {
     const b = document.querySelector<HTMLButtonElement>("[data-fight]");
     return !!b && !b.disabled && (b.textContent || "").includes("FIGHT");
@@ -49,6 +48,23 @@ async function enterFight(page: Page): Promise<void> {
   await page.locator("[data-fight]").click();
   await page.waitForSelector("#ring");
   await page.waitForFunction(() => window.IronRing?.fight()?.phase === "fight");
+}
+
+async function openCircuits(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "CIRCUITS" }).click();
+  await page.waitForSelector(".bout-btn[data-bout='1']");
+}
+
+async function assertOnScreen(page: Page, selector: string): Promise<void> {
+  const loc = page.locator(selector);
+  await expect(loc).toBeVisible();
+  const box = await loc.boundingBox();
+  expect(box, selector).toBeTruthy();
+  const view = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(-1);
+  expect(box!.y).toBeGreaterThanOrEqual(-1);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(view.width + 2);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(view.height + 2);
 }
 
 async function tapCenter(page: Page, selector: string): Promise<void> {
@@ -82,7 +98,7 @@ test.describe("Iron Ring end-to-end", () => {
     await expect(page.locator("#ring")).toBeVisible();
     await expect(page.locator("#hp-scrap")).toBeVisible();
 
-    if (test.info().project.name === "mobile-portrait") {
+    if (test.info().project.use.hasTouch) {
       await expect(page.locator("#dpad")).toBeVisible();
       await expect(page.locator("[data-punch='L']")).toBeVisible();
       await expect(page.locator("[data-punch='R']")).toBeVisible();
@@ -100,9 +116,6 @@ test.describe("Iron Ring end-to-end", () => {
         expect(box.bottom).toBeLessThanOrEqual(box.h + 1);
         expect(box.right).toBeLessThanOrEqual(box.w + 1);
       }
-      await page.screenshot({ path: "/opt/cursor/artifacts/mobile_fight_fixed.png" });
-    } else {
-      await page.screenshot({ path: "/opt/cursor/artifacts/desktop_fight_fixed.png" });
     }
 
     expect(errors, errors.join("\n")).toEqual([]);
@@ -121,7 +134,7 @@ test.describe("Iron Ring end-to-end", () => {
     let s = await snap(page);
     expect(s.pose === "punchL" || s.swing?.kind === "jabL").toBeTruthy();
 
-    if (test.info().project.name === "mobile-portrait") {
+    if (test.info().project.use.hasTouch) {
       const dpad = await page.locator("#dpad").boundingBox();
       await page.touchscreen.tap(dpad!.x + 16, dpad!.y + dpad!.height / 2);
     } else {
@@ -205,9 +218,6 @@ test.describe("Iron Ring end-to-end", () => {
     const s = await snap(page);
     expect(s.phase).toBe("fight");
     expect(s.pose === "punchL" || s.swing?.kind === "jabL").toBeTruthy();
-    if (test.info().project.name === "mobile-portrait") {
-      await page.screenshot({ path: "/opt/cursor/artifacts/mobile_after_getup.png" });
-    }
   });
 
   test("knockdowns keep fighter scale and restore standing size", async ({ page }) => {
@@ -222,8 +232,8 @@ test.describe("Iron Ring end-to-end", () => {
     await page.evaluate(() => window.IronRing.unlockAll());
 
     for (const bout of [1, 8]) {
-      await page.getByRole("button", { name: "ENTER THE RING" }).click();
-      await page.locator(`[data-bout='${bout}']`).click();
+      await openCircuits(page);
+      await page.locator(`.bout-btn[data-bout='${bout}']`).click();
       await page.waitForFunction(() => {
         const b = document.querySelector<HTMLButtonElement>("[data-fight]");
         return !!b && !b.disabled && (b.textContent || "").includes("FIGHT");
@@ -495,7 +505,52 @@ test.describe("campaign flow", () => {
     await page.reload();
     const persisted = await page.evaluate(() => window.IronRing.save.cash);
     expect(persisted).toBe(cash);
-    await page.getByRole("button", { name: "ENTER THE RING" }).click();
-    await expect(page.locator("[data-bout='2']")).toBeEnabled();
+    await openCircuits(page);
+    await expect(page.locator(".bout-btn[data-bout='2']")).toBeEnabled();
+  });
+});
+
+test.describe("ui polish", () => {
+  test("menus, pause, settings, and shop stay on screen", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "ENTER THE RING" })).toBeVisible();
+    await assertOnScreen(page, "[data-fight-now]");
+    await page.getByRole("button", { name: "SETTINGS" }).click();
+    await expect(page.getByText("Mute Sound")).toBeVisible();
+    await page.getByLabel("Back").click();
+    await openCircuits(page);
+    await expect(page.locator(".bout-btn[data-bout='1']")).toBeVisible();
+    await expect(page.getByRole("button", { name: /FIGHT BOUT/ })).toBeVisible();
+    await assertOnScreen(page, ".bout-btn[data-bout='20']");
+    await assertOnScreen(page, ".screen-foot .btn");
+    await page.locator(".bout-btn[data-bout='1']").click();
+    await page.waitForFunction(() => {
+      const b = document.querySelector<HTMLButtonElement>("[data-fight]");
+      return !!b && !b.disabled && (b.textContent || "").includes("FIGHT");
+    });
+    await assertOnScreen(page, "[data-fight]");
+    await page.locator("[data-go='shop-pre']").click();
+    await expect(page.locator("[data-tab='supps']")).toBeVisible();
+    await page.locator("[data-tab='train']").click();
+    await page.locator("[data-tab='gear']").click();
+    await page.getByRole("button", { name: "BACK TO VS" }).click();
+    await page.locator("[data-fight]").click();
+    await page.waitForSelector("#ring");
+    await page.waitForFunction(() => window.IronRing?.fight()?.phase === "fight");
+    await expect(page.locator("#pause-btn")).toBeVisible();
+    await assertOnScreen(page, "#pause-btn");
+    await page.locator("#pause-btn").click();
+    await expect(page.getByRole("button", { name: "RESUME" })).toBeVisible();
+    await assertOnScreen(page, "[data-resume]");
+    await assertOnScreen(page, "[data-quit-fight]");
+    await page.getByRole("button", { name: "RESUME" }).click();
+    await expect(page.getByRole("button", { name: "RESUME" })).toHaveCount(0);
+    await page.evaluate(() => {
+      const f = window.IronRing.fight()!;
+      f.clock = 0.05;
+      f.idleT = 99;
+    });
+    await page.waitForSelector("[data-next-round]", { timeout: 5000 });
+    await assertOnScreen(page, "[data-next-round]");
   });
 });
