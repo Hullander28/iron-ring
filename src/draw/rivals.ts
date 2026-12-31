@@ -107,7 +107,7 @@ export function drawRivalSprite(
   const top = dy - metrics.footV * drawH;
   ctx.translate(dx, dy);
   ctx.rotate(rot);
-  if (flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+  if (flash > 0) ctx.filter = "brightness(1.18) saturate(0.82)";
   else if (gassed) ctx.filter = "saturate(0.58) brightness(0.88) hue-rotate(14deg)";
   ctx.drawImage(img, left - dx, top - dy, drawW, drawH);
   ctx.filter = "none";

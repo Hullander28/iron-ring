@@ -122,18 +122,18 @@ export function fighterSrc(id: string): string {
 }
 
 export function rivalGuardSrc(id: string): string {
-  return `./art/gameplay/rivals/${id}/guard.png`;
+  return `./art/gameplay/rivals/${id}/guard.png?v=smooth1`;
 }
 
 export function rivalFrameSrc(id: string, clip: string, frame: 1 | 2 | 3 | 4): string {
-  return `./art/gameplay/rivals/${id}/${clip}_${frame}.png`;
+  return `./art/gameplay/rivals/${id}/${clip}_${frame}.png?v=smooth1`;
 }
 
 export const RIVAL_KD_FRAMES = ["kd_fall_1", "kd_fall_2", "kd_fall_3", "kd_flat", "kd_pushup", "kd_knee", "kd_rising"] as const;
 export type RivalKdFrame = (typeof RIVAL_KD_FRAMES)[number];
 
 export function rivalKdSrc(id: string, frame: RivalKdFrame): string {
-  return `./art/gameplay/rivals/${id}/${frame}.png`;
+  return `./art/gameplay/rivals/${id}/${frame}.png?v=smooth1`;
 }
 
 export function rivalBoutArtUrls(id: string): string[] {
@@ -150,7 +150,7 @@ export function portraitSrc(id: string): string {
 }
 
 export function scrapSrc(pose: ScrapSprite): string {
-  return `./art/gameplay/scrap/${pose}.png`;
+  return `./art/gameplay/scrap/${pose}.png?v=smooth1`;
 }
 
 export function getArt(src: string): HTMLImageElement | null {

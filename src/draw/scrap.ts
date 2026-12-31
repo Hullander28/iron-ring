@@ -210,6 +210,22 @@ function punchImpactDx(
   return clamp(desired, minDx, Math.max(minDx, maxDx));
 }
 
+/** Dodge lean: ease in and out of the offset instead of snapping there in ~0.07s. */
+function dodgeLean(poseT: number): number {
+  const outDur = 0.13;
+  const backStart = 0.17;
+  const backDur = 0.11;
+  if (poseT <= 0) return 0;
+  if (poseT < outDur) return easeInOutCubic(poseT / outDur);
+  if (poseT < backStart) return 1;
+  return 1 - easeInOutCubic(Math.min(1, (poseT - backStart) / backDur));
+}
+
+function easeInOutCubic(u: number): number {
+  const t = Math.max(0, Math.min(1, u));
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 export function scrapDrawPose(
   x: number,
   feetY: number,
@@ -235,13 +251,13 @@ export function scrapDrawPose(
   let sy = 1;
 
   if (pose === "dodgeL") {
-    const snap = Math.min(1, poseT * 14);
-    dx -= 22 + snap * 20;
-    rot = -0.06;
+    const lean = dodgeLean(poseT);
+    dx -= lean * 42;
+    rot = -0.06 * lean;
   } else if (pose === "dodgeR") {
-    const snap = Math.min(1, poseT * 14);
-    dx += 18 + snap * 16;
-    rot = 0.05;
+    const lean = dodgeLean(poseT);
+    dx += lean * 34;
+    rot = 0.05 * lean;
   } else if (pose === "duck") {
     sx = 1.02;
   } else if (pose === "block") {
@@ -348,41 +364,17 @@ export function drawScrapSprite(
 
   const { dx, dy, rot, sx, sy, baseW, baseH } = drawn;
   const anchor = spriteMetrics(img).anchor;
-  const kind = scrapPoseKind(pose);
-  let ghosts: { x: number; y: number; rot: number; a: number }[] = [];
-
-  if (kind) {
-    const prog = scrapSwingProgress(kind, poseT);
-    if (prog.phase === "extend" || (prog.phase === "follow" && prog.follow < 0.45)) {
-      const ext = prog.phase === "extend" ? prog.extend : 1;
-      ghosts = [
-        { x: dx - 22 - ext * 18, y: dy + 4, rot: rot + 0.05, a: 0.38 },
-        { x: dx - 42 - ext * 22, y: dy + 10, rot: rot + 0.1, a: 0.22 },
-        { x: dx - 62 - ext * 24, y: dy + 16, rot: rot + 0.14, a: 0.12 },
-      ];
-    }
-  }
 
   drawGearAura(ctx, dx, dy - baseH * 0.45, baseW * 0.42, gear, t, pose === "super");
 
   if (pose === "dodgeL" || pose === "dodgeR") drawSpeedLines(ctx, dx, dy - baseH * 0.5, pose === "dodgeL" ? -1 : 1);
   if (pose === "super" && poseT > 0.1) drawSuperBurst(ctx, dx + baseW * 0.28, dy - baseH * 0.78, t);
 
-  for (const g of ghosts) {
-    ctx.save();
-    ctx.globalAlpha = g.a;
-    ctx.translate(g.x, g.y);
-    ctx.rotate(g.rot);
-    ctx.filter = "brightness(1.35) saturate(1.6) hue-rotate(-8deg)";
-    ctx.drawImage(img, -baseW * anchor, -baseH, baseW, baseH);
-    ctx.restore();
-  }
-
   ctx.save();
   ctx.translate(dx, dy);
   ctx.rotate(rot);
   ctx.scale(sx, sy);
-  if (pose === "hit") ctx.filter = "brightness(1.8) saturate(0.4)";
+  if (pose === "hit") ctx.filter = "brightness(1.18) saturate(0.82)";
   else if (gassed) ctx.filter = "saturate(0.62) brightness(0.9) hue-rotate(12deg)";
   ctx.drawImage(img, -baseW * anchor, -baseH, baseW, baseH);
   ctx.filter = "none";
