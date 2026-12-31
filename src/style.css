@@ -870,6 +870,7 @@ img { max-width: 100%; }
 
 @media (min-width: 1000px) {
   .pad-dock { display: none; }
+  #ring { position: absolute; inset: 0; width: 100%; height: 100%; flex: none; }
   .clock-wrap { flex-direction: row; }
   .hint {
     display: block;
@@ -887,14 +888,15 @@ img { max-width: 100%; }
     text-align: right;
   }
   .ko-wrap {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    transform: none;
-    width: min(520px, 64%);
-    margin: 6px auto 8px;
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    width: min(420px, 42%);
+    margin: 0;
   }
-  .ko-meter { height: 18px; }
+  .ko-label, .ko-state { display: none; }
+  .ko-meter { height: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

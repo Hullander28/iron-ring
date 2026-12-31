@@ -301,7 +301,20 @@ test.describe("Iron Ring end-to-end", () => {
           if (label === "rival fall") expect(sample.rival?.src).toMatch(/kd_fall_/);
           if (label === "rival knee") expect(sample.rival?.src).toContain("kd_knee");
           if (label === "rival pushup") expect(sample.rival?.src).toContain("kd_pushup");
-          if (label === "rival flat") expect(sample.rival?.src).toContain("kd_flat");
+          if (label === "rival flat") {
+            expect(sample.rival?.src).toContain("kd_flat");
+            const canvasW = await page.locator("#ring").evaluate((el) => (el as HTMLCanvasElement).width);
+            const left = sample.rival?.left ?? 0;
+            const right = sample.rival?.right ?? 0;
+            const drawn = Math.max(1, right - left);
+            const visible = Math.max(0, Math.min(right, canvasW) - Math.max(left, 0));
+            expect(left, `${view.name} bout ${bout} rival flat head`).toBeGreaterThan(-12);
+            if (drawn <= canvasW) {
+              expect(visible, `${view.name} bout ${bout} rival flat on mat`).toBeGreaterThan(drawn * 0.92);
+            } else {
+              expect(visible, `${view.name} bout ${bout} rival flat on mat`).toBeGreaterThan(canvasW * 0.85);
+            }
+          }
           if (label === "scrap fall") expect(sample.scrap?.src).toMatch(/scrap_kd_fall_/);
           if (label === "scrap knee") expect(sample.scrap?.src).toContain("scrap_kd_knee");
           if (label === "scrap pushup") expect(sample.scrap?.src).toContain("scrap_kd_pushup");
@@ -343,7 +356,7 @@ test.describe("Iron Ring end-to-end", () => {
   });
 });
 
-type FighterDraw = { src: string; nh: number; dh: number; foot: number };
+type FighterDraw = { src: string; nh: number; dh: number; dw: number; foot: number; left: number; right: number };
 
 async function installFighterDrawProbe(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -357,14 +370,19 @@ async function installFighterDrawProbe(page: Page): Promise<void> {
     proto.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
       const img = args[0] as CanvasImageSource & { src?: string; naturalHeight?: number };
       if (this.canvas?.id === "ring" && img?.src && /gameplay\/(scrap|rivals)\//.test(img.src) && args.length >= 5) {
+        const dw = (args.length === 5 ? args[3] : args[7]) as number;
         const dh = (args.length === 5 ? args[4] : args[8]) as number;
+        const dx = (args.length === 5 ? args[1] : args[5]) as number;
         const dy = (args.length === 5 ? args[2] : args[6]) as number;
         const m = this.getTransform();
         const draws = ((window as unknown as { __draws?: FighterDraw[] }).__draws ??= []);
         draws.push({
           src: img.src.replace(/^.*gameplay\//, ""),
           nh: img.naturalHeight ?? 1,
+          dw,
           dh,
+          left: m.e + dx * m.a + dy * m.c,
+          right: m.e + (dx + dw) * m.a + (dy + dh) * m.c,
           foot: m.f + dy * m.d + dh * m.d,
         });
       }
@@ -507,6 +525,64 @@ test.describe("campaign flow", () => {
     expect(persisted).toBe(cash);
     await openCircuits(page);
     await expect(page.locator(".bout-btn[data-bout='2']")).toBeEnabled();
+  });
+});
+
+test.describe("fighter scale", () => {
+  test("rival standing height is 1.2x Scrap across views and bouts", async ({ page }) => {
+    test.setTimeout(90_000);
+    const views = [
+      { name: "portrait", width: 412, height: 915 },
+      { name: "landscape", width: 915, height: 412 },
+      { name: "desktop", width: 1280, height: 800 },
+    ];
+    await page.goto("/");
+    await page.evaluate(() => window.IronRing.unlockAll());
+
+    for (const bout of [1, 8, 20]) {
+      await openCircuits(page);
+      await page.locator(`.bout-btn[data-bout='${bout}']`).click();
+      await page.waitForFunction(() => {
+        const b = document.querySelector<HTMLButtonElement>("[data-fight]");
+        return !!b && !b.disabled && (b.textContent || "").includes("FIGHT");
+      });
+      await page.locator("[data-fight]").click();
+      await page.waitForSelector("#ring");
+      await page.waitForFunction(() => window.IronRing?.fight()?.phase === "fight");
+      await page.evaluate(() => window.IronRing.pauseFight(true));
+      await installFighterDrawProbe(page);
+
+      for (const view of views) {
+        await page.setViewportSize({ width: view.width, height: view.height });
+        await page.waitForTimeout(80);
+        const guard = await sampleFighterDraws(page, {
+          phase: "fight",
+          scrapPose: "guard",
+          scrapPoseT: 1.2,
+          rivalPose: "guard",
+          rivalPoseT: 1.2,
+          attack: null,
+          idleT: 99,
+        });
+        expect(guard.scrap, `${view.name} bout ${bout} scrap`).toBeTruthy();
+        expect(guard.rival, `${view.name} bout ${bout} rival`).toBeTruthy();
+        const ratio = guard.rival!.dh / Math.max(1, guard.scrap!.dh);
+        expect(Math.abs(ratio - 1.2), `${view.name} bout ${bout} ratio ${ratio}`).toBeLessThan(0.02);
+
+        const punch = await sampleFighterDraws(page, {
+          phase: "fight",
+          scrapPose: "punchL",
+          scrapPoseT: 0.28,
+          rivalPose: "hit",
+          rivalPoseT: 0.12,
+          attack: null,
+        });
+        expectSameScale(punch.scrap, guard.scrap, `${view.name} bout ${bout} scrap punch`);
+        expectSameScale(punch.rival, guard.rival, `${view.name} bout ${bout} rival hit`);
+      }
+      await page.goto("/");
+      await page.evaluate(() => window.IronRing.unlockAll());
+    }
   });
 });
 

@@ -190,18 +190,21 @@ function drawRivalKnockdown(
 
   // Keep the standing pixel scale. Shift sideways if needed; a wide knockdown
   // frame may clip a few pixels rather than shrinking the fighter.
-  const minLeft = Math.max(8, view.scrapX + view.scrapH * 0.36 + 6);
-  const maxRight = view.w - 8;
+  const minLeft = Math.max(8, view.scrapX + view.scrapH * 0.42 + 8);
+  const maxRight = view.w - (view.compact ? 148 : 8);
   const preferX = wide
-    ? view.w * (view.portrait ? 0.64 : view.compact ? 0.7 : 0.68)
+    ? view.w * (view.portrait ? 0.62 : view.compact ? 0.66 : 0.68)
     : standX;
   const placeX = (x: number) => {
     const half = drawW * 0.5;
-    if (drawW >= view.w - 16) return view.w * 0.5;
     const lo = minLeft + half;
     const hi = maxRight - half;
     if (lo <= hi) return clamp(x, lo, hi);
-    return clamp(maxRight - half, 8 + half, maxRight - half);
+    // Wider than the gap beside Scrap. Keep the head on the mat and fit as
+    // much of the body on canvas as the view allows. Scrap is drawn on top.
+    const canvasLeft = 8;
+    const left = drawW > maxRight - canvasLeft ? canvasLeft : Math.max(canvasLeft, maxRight - drawW);
+    return left + half;
   };
   let dx = placeX(preferX);
   if (stage === "fall") {
