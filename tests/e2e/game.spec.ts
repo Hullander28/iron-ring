@@ -209,7 +209,196 @@ test.describe("Iron Ring end-to-end", () => {
       await page.screenshot({ path: "/opt/cursor/artifacts/mobile_after_getup.png" });
     }
   });
+
+  test("knockdowns keep fighter scale and restore standing size", async ({ page }) => {
+    test.setTimeout(120_000);
+    const views = [
+      { name: "portrait", width: 390, height: 844 },
+      { name: "landscape", width: 844, height: 390 },
+      { name: "desktop", width: 1280, height: 800 },
+    ];
+
+    await page.goto("/");
+    await page.evaluate(() => window.IronRing.unlockAll());
+
+    for (const bout of [1, 8]) {
+      await page.getByRole("button", { name: "ENTER THE RING" }).click();
+      await page.locator(`[data-bout='${bout}']`).click();
+      await page.waitForFunction(() => {
+        const b = document.querySelector<HTMLButtonElement>("[data-fight]");
+        return !!b && !b.disabled && (b.textContent || "").includes("FIGHT");
+      });
+      await page.locator("[data-fight]").click();
+      await page.waitForSelector("#ring");
+      await page.waitForFunction(() => window.IronRing?.fight()?.phase === "fight");
+      await page.evaluate(() => window.IronRing.pauseFight(true));
+      await installFighterDrawProbe(page);
+
+      for (const view of views) {
+        await page.setViewportSize({ width: view.width, height: view.height });
+        await page.waitForTimeout(80);
+        const guard = await sampleFighterDraws(page, {
+          phase: "fight",
+          scrapPose: "guard",
+          scrapPoseT: 1.2,
+          rivalPose: "guard",
+          rivalPoseT: 1.2,
+          attack: null,
+          idleT: 99,
+          round: 1,
+          scrapKd: 0,
+          rivalKd: 0,
+        });
+        expect(guard.scrap, `${view.name} bout ${bout} scrap guard`).toBeTruthy();
+        expect(guard.rival, `${view.name} bout ${bout} rival guard`).toBeTruthy();
+
+        const poses: Array<[string, Record<string, unknown>, "scrap" | "rival" | "both"]> = [
+          ["rival fall", { phase: "count", kdWho: "rival", rivalPose: "knockdown", rivalPoseT: 0.2, scrapPose: "guard", count: 1, countT: 0.2, rivalKd: 1 }, "rival"],
+          ["rival knee", { phase: "fight", rivalPose: "dazed", rivalPoseT: 0.25, scrapPose: "guard", rivalKd: 1, attack: null }, "rival"],
+          ["rival rise", { phase: "fight", rivalPose: "dazed", rivalPoseT: 0.42, scrapPose: "guard", rivalKd: 1, attack: null }, "rival"],
+          ["rival pushup", { phase: "fight", rivalPose: "dazed", rivalPoseT: 0.1, scrapPose: "guard", rivalKd: 1, attack: null }, "rival"],
+          ["rival flat", { phase: "count", kdWho: "rival", rivalPose: "knockdown", rivalPoseT: 1.1, scrapPose: "guard", count: 3, countT: 0.2, rivalKd: 1 }, "rival"],
+          ["scrap fall", { phase: "count", kdWho: "scrap", scrapPose: "knockdown", scrapPoseT: 0.2, rivalPose: "guard", scrapKd: 1, count: 1, countT: 0.2 }, "scrap"],
+          ["scrap knee", { phase: "count", kdWho: "scrap", scrapPose: "knockdown", scrapPoseT: 1.2, rivalPose: "guard", scrapKd: 1, count: 6, countT: 0.2 }, "scrap"],
+          ["scrap rise", { phase: "fight", scrapPose: "dazed", scrapPoseT: 0.32, rivalPose: "guard", scrapKd: 1, attack: null }, "scrap"],
+          ["scrap pushup", { phase: "count", kdWho: "scrap", scrapPose: "knockdown", scrapPoseT: 1.2, rivalPose: "guard", scrapKd: 1, count: 5, countT: 0.2 }, "scrap"],
+          ["scrap flat", { phase: "count", kdWho: "scrap", scrapPose: "knockdown", scrapPoseT: 1.1, rivalPose: "guard", count: 3, countT: 0.2, scrapKd: 1 }, "scrap"],
+          ["scrap punch", { phase: "fight", scrapPose: "punchL", scrapPoseT: 0.28, rivalPose: "guard", attack: null }, "scrap"],
+          ["scrap dodge", { phase: "fight", scrapPose: "dodgeL", scrapPoseT: 0.3, rivalPose: "guard", attack: null }, "scrap"],
+          ["scrap block", { phase: "fight", scrapPose: "block", scrapPoseT: 0.3, rivalPose: "guard", attack: null }, "scrap"],
+          ["scrap duck", { phase: "fight", scrapPose: "duck", scrapPoseT: 0.3, rivalPose: "guard", attack: null }, "scrap"],
+          ["scrap dazed", { phase: "fight", scrapPose: "dazed", scrapPoseT: 1.1, rivalPose: "guard", attack: null }, "scrap"],
+          [
+            "rival body",
+            {
+              phase: "fight",
+              scrapPose: "guard",
+              rivalPose: "attack",
+              rivalPoseT: 0.34,
+              attack: bout === 1
+                ? { id: "body", name: "Nervous Body Shot", kind: "jab", side: "center", height: "low", damage: 8 }
+                : { id: "upper", name: "upper", kind: "jab", side: "center", height: "high", damage: 8 },
+              hitIndex: 0,
+            },
+            "rival",
+          ],
+        ];
+
+        for (const [label, patch, who] of poses) {
+          const sample = await sampleFighterDraws(page, patch);
+          if (who !== "rival") expectSameScale(sample.scrap, guard.scrap, `${view.name} bout ${bout} ${label} scrap`);
+          if (who !== "scrap") expectSameScale(sample.rival, guard.rival, `${view.name} bout ${bout} ${label} rival`);
+          if (label === "rival fall") expect(sample.rival?.src).toMatch(/kd_fall_/);
+          if (label === "rival knee") expect(sample.rival?.src).toContain("kd_knee");
+          if (label === "rival pushup") expect(sample.rival?.src).toContain("kd_pushup");
+          if (label === "rival flat") expect(sample.rival?.src).toContain("kd_flat");
+          if (label === "scrap fall") expect(sample.scrap?.src).toMatch(/scrap_kd_fall_/);
+          if (label === "scrap knee") expect(sample.scrap?.src).toContain("scrap_kd_knee");
+          if (label === "scrap pushup") expect(sample.scrap?.src).toContain("scrap_kd_pushup");
+          if (label === "scrap flat") expect(sample.scrap?.src).toContain("scrap_kd_flat");
+          if (label === "rival body") expect(sample.rival?.src).not.toContain("/guard.png");
+        }
+
+        for (const kd of [1, 2]) {
+          const afterRival = await sampleFighterDraws(page, {
+            phase: "fight",
+            scrapPose: "guard",
+            scrapPoseT: 1.2,
+            rivalPose: "guard",
+            rivalPoseT: 1.2,
+            attack: null,
+            rivalKd: kd,
+            scrapKd: 0,
+            round: kd,
+          });
+          expectStandingMatch(afterRival, guard, `${view.name} bout ${bout} after rival kd ${kd}`);
+
+          const afterScrap = await sampleFighterDraws(page, {
+            phase: "fight",
+            scrapPose: "guard",
+            scrapPoseT: 1.2,
+            rivalPose: "guard",
+            rivalPoseT: 1.2,
+            attack: null,
+            rivalKd: kd,
+            scrapKd: kd,
+            round: kd,
+          });
+          expectStandingMatch(afterScrap, guard, `${view.name} bout ${bout} after scrap kd ${kd} round ${kd}`);
+        }
+      }
+
+      await page.goto("/");
+    }
+  });
 });
+
+type FighterDraw = { src: string; nh: number; dh: number; foot: number };
+
+async function installFighterDrawProbe(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#ring");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) throw new Error("missing ring canvas");
+    const proto = Object.getPrototypeOf(ctx) as CanvasRenderingContext2D & { __ironRingProbe?: boolean };
+    if (proto.__ironRingProbe) return;
+    proto.__ironRingProbe = true;
+    const orig = proto.drawImage;
+    proto.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+      const img = args[0] as CanvasImageSource & { src?: string; naturalHeight?: number };
+      if (this.canvas?.id === "ring" && img?.src && /gameplay\/(scrap|rivals)\//.test(img.src) && args.length >= 5) {
+        const dh = (args.length === 5 ? args[4] : args[8]) as number;
+        const dy = (args.length === 5 ? args[2] : args[6]) as number;
+        const m = this.getTransform();
+        const draws = ((window as unknown as { __draws?: FighterDraw[] }).__draws ??= []);
+        draws.push({
+          src: img.src.replace(/^.*gameplay\//, ""),
+          nh: img.naturalHeight ?? 1,
+          dh,
+          foot: m.f + dy * m.d + dh * m.d,
+        });
+      }
+      return (orig as (...inner: unknown[]) => void).apply(this, args);
+    };
+  });
+}
+
+async function sampleFighterDraws(
+  page: Page,
+  patch: Record<string, unknown>,
+): Promise<{ scrap?: FighterDraw; rival?: FighterDraw }> {
+  await page.evaluate((next) => {
+    (window as unknown as { __draws: FighterDraw[] }).__draws = [];
+    window.IronRing.poseFight(next as never);
+  }, patch);
+  await page.waitForTimeout(40);
+  return page.evaluate(() => {
+    const draws = (window as unknown as { __draws?: FighterDraw[] }).__draws ?? [];
+    const last: { scrap?: FighterDraw; rival?: FighterDraw } = {};
+    for (const draw of draws) last[draw.src.startsWith("scrap/") ? "scrap" : "rival"] = draw;
+    return last;
+  });
+}
+
+function expectSameScale(actual: FighterDraw | undefined, guard: FighterDraw | undefined, label: string): void {
+  expect(actual, label).toBeTruthy();
+  expect(guard, label).toBeTruthy();
+  const unit = actual!.dh / Math.max(1, actual!.nh);
+  const guardUnit = guard!.dh / Math.max(1, guard!.nh);
+  expect(Math.abs(unit - guardUnit) / guardUnit, `${label} unit ${unit} vs ${guardUnit} (${actual!.src})`).toBeLessThan(0.01);
+}
+
+function expectStandingMatch(
+  actual: { scrap?: FighterDraw; rival?: FighterDraw },
+  guard: { scrap?: FighterDraw; rival?: FighterDraw },
+  label: string,
+): void {
+  for (const who of ["scrap", "rival"] as const) {
+    expect(actual[who]?.src, `${label} ${who} sprite`).toBe(guard[who]?.src);
+    expect(Math.abs((actual[who]?.dh ?? 0) - (guard[who]?.dh ?? 0)), `${label} ${who} height`).toBeLessThan(0.6);
+    expect(Math.abs((actual[who]?.foot ?? 0) - (guard[who]?.foot ?? 0)), `${label} ${who} feet`).toBeLessThan(1.2);
+  }
+}
 
 test.describe("mobile d-pad", () => {
   test.skip(({ isMobile }) => !isMobile, "touch d-pad only");
