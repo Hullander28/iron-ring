@@ -168,7 +168,7 @@ function render(): void {
 }
 
 function titleHtml(): string {
-  return `<div class="shell menu">
+  return `<div class="shell menu title-screen">
     <h1 class="brand">IRON RING</h1>
     <p class="tag">SCRAP THE UNDERDOG · 20 BOUTS · 4 CIRCUITS</p>
     <p class="cash">RING CASH $${save.cash}</p>
@@ -178,8 +178,8 @@ function titleHtml(): string {
       <button class="btn" data-go="codex">ROSTER CODEX</button>
       <button class="btn ghost" data-go="controls">CONTROLS</button>
     </div>
-    <img class="hero-art" src="./art/00_style_reference.jpg" alt="Iron Ring gameplay look" />
-    <img class="sheet" src="./art/01_scrap.jpg" alt="Scrap character sheet" />
+    <div class="title-art"><img class="hero-art" src="./art/00_style_reference.jpg" alt="Iron Ring gameplay look" /></div>
+    <div class="title-art"><img class="sheet" src="./art/01_scrap.jpg" alt="Scrap character sheet" /></div>
     <div class="row">
       <label class="toggle"><input type="checkbox" data-mute="sfx" ${save.muteSfx ? "checked" : ""}/> Mute Sound</label>
       <label class="toggle"><input type="checkbox" data-mute="music" ${save.muteMusic ? "checked" : ""}/> Mute Music</label>

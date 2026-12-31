@@ -380,3 +380,98 @@ button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
 }
 .hint { display: none; }
 @media (min-width: 1000px) { .hint { display: block; } }
+
+/* Title screen only: show both complete images within the available viewport. */
+.title-screen {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "brand brand brand brand"
+    "tag   tag   tag   tag"
+    "cash  cash  cash  cash"
+    "menu  menu  menu  menu"
+    "hero  hero  sheet sheet"
+    "opts  opts  opts  opts";
+  gap: 6px 14px;
+  padding: calc(12px + var(--safe-t)) calc(16px + var(--safe-r)) calc(12px + var(--safe-b)) calc(16px + var(--safe-l));
+  overflow: auto;
+}
+.title-screen > .brand { grid-area: brand; line-height: 1.05; font-size: clamp(44px, min(10vw, 11dvh), 92px); }
+.title-screen > .tag { grid-area: tag; margin: 0; }
+.title-screen > .cash { grid-area: cash; margin: 0; }
+.title-screen > .row:first-of-type { grid-area: menu; }
+.title-screen > .row:last-child { grid-area: opts; }
+.title-screen > .row { margin: 0; padding-bottom: 5px; min-width: 0; }
+.title-screen > .title-art {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.title-screen > .title-art:has(> .hero-art) { grid-area: hero; }
+.title-screen > .title-art:has(> .sheet) { grid-area: sheet; }
+.title-screen .title-art > img {
+  display: block;
+  flex: none;
+  width: min(100cqw, calc((100cqh - 8px) * 16 / 9 + 8px));
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  object-position: center;
+}
+
+
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .title-screen {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand tag   tag   cash"
+      "menu  menu  menu  menu"
+      "hero  hero  sheet sheet"
+      "opts  opts  opts  opts";
+    gap: 4px 12px;
+    padding: calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) calc(6px + var(--safe-b)) calc(12px + var(--safe-l));
+  }
+  .title-screen > .brand { font-size: 34px; align-self: center; }
+  .title-screen > .tag { align-self: center; font-size: 12px; }
+  .title-screen > .cash { align-self: center; justify-self: end; font-size: 20px; }
+  .title-screen > .row { gap: 8px; padding-bottom: 3px; }
+  .title-screen .btn { font-size: 17px; padding: 5px 12px; border-width: 3px; }
+  .title-screen .toggle { font-size: 13px; padding: 3px 8px; gap: 5px; }
+  .title-screen > .title-art { margin-bottom: 4px; }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .title-screen {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand cash"
+      "tag   tag"
+      "menu  menu"
+      "hero  hero"
+      "sheet sheet"
+      "opts  opts";
+    gap: 6px 8px;
+    padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
+  }
+  .title-screen > .brand { font-size: clamp(32px, 11vw, 64px); align-self: center; }
+  .title-screen > .tag { font-size: 12px; }
+  .title-screen > .cash { font-size: 16px; white-space: nowrap; align-self: center; }
+  .title-screen > .row { gap: 6px; padding-bottom: 2px; }
+  .title-screen > .row:first-of-type {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .title-screen .btn { font-size: 18px; padding: 6px 8px; border-width: 3px; }
+  .title-screen > .row:last-child { justify-content: center; }
+  .title-screen .toggle { font-size: 13px; padding: 4px 8px; gap: 5px; border-width: 2px; }
+  .title-screen > .title-art { margin-bottom: 5px; }
+}
