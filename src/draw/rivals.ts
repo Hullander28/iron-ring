@@ -180,50 +180,36 @@ function drawRivalKnockdown(
   if (!img) return;
   const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
   const matY = view.compact ? view.h * 0.9 : view.portrait ? view.h * 0.94 : view.h * 0.93;
-  const top = view.h * (view.portrait ? 0.155 : view.compact ? 0.16 : 0.11);
-  const maxH = Math.max(48, matY - top);
   const wide = sprite === "kd_flat" || sprite === "kd_pushup" || (sprite === "kd_fall_3" && aspect > 1.45);
-  let drawH: number;
-  let drawW: number;
-  if (wide) {
-    const cap = view.w * (view.portrait ? 0.5 : view.compact ? 0.4 : 0.42);
-    drawW = Math.min(view.w - 16, cap);
-    drawH = drawW / aspect;
-    const hCap = maxH * (view.portrait ? 0.28 : 0.46);
-    if (drawH > hCap) {
-      drawH = hCap;
-      drawW = drawH * aspect;
-    }
-  } else if (sprite === "kd_knee") {
-    drawH = Math.min(standH * 0.78, maxH * 0.72);
-    drawW = drawH * aspect;
-  } else {
-    drawH = Math.min(standH * 0.98, maxH * 0.92);
-    drawW = drawH * aspect;
-    const wCap = view.w * (view.portrait ? 0.46 : 0.36);
-    if (drawW > wCap) {
-      drawW = wCap;
-      drawH = drawW / aspect;
-    }
-  }
+  // Knockdown art is authored at the same pixel scale as the guard frame.
+  // Draw it with that standing unit so a kneel or rise does not shrink the fighter.
+  const guard = getArt(rivalGuardSrc(rivalId));
+  const unit = standH / Math.max(1, guard?.naturalHeight ?? img.naturalHeight);
+  const drawW = img.naturalWidth * unit;
+  const drawH = img.naturalHeight * unit;
 
-  const scrapRight = view.scrapX + view.scrapH * 0.34;
-  const minLeft = Math.max(8, scrapRight + 10);
+  // Keep the standing pixel scale. Shift sideways if needed; a wide knockdown
+  // frame may clip a few pixels rather than shrinking the fighter.
+  const minLeft = Math.max(8, view.scrapX + view.scrapH * 0.36 + 6);
   const maxRight = view.w - 8;
-  if (drawW > maxRight - minLeft) {
-    drawW = Math.max(40, maxRight - minLeft);
-    drawH = drawW / aspect;
-  }
   const preferX = wide
     ? view.w * (view.portrait ? 0.64 : view.compact ? 0.7 : 0.68)
     : standX;
-  let dx = clamp(preferX, minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+  const placeX = (x: number) => {
+    const half = drawW * 0.5;
+    if (drawW >= view.w - 16) return view.w * 0.5;
+    const lo = minLeft + half;
+    const hi = maxRight - half;
+    if (lo <= hi) return clamp(x, lo, hi);
+    return clamp(maxRight - half, 8 + half, maxRight - half);
+  };
+  let dx = placeX(preferX);
   if (stage === "fall") {
     const u = clamp(poseT / KD_FALL, 0, 1);
-    dx = clamp(dx + u * (view.portrait ? 8 : 14), minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+    dx = placeX(dx + u * (view.portrait ? 8 : 14));
   } else if (stage === "rising") {
     const rise = getUpRise(poseT);
-    dx = clamp(preferX + (standX - preferX) * rise, minLeft + drawW * 0.5, maxRight - drawW * 0.5);
+    dx = placeX(preferX + (standX - preferX) * rise);
   } else if (stage === "pushup") {
     dx += Math.sin(t * 16) * 1.1;
   }

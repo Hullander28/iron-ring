@@ -409,10 +409,9 @@ interface KdFit {
   sy: number;
 }
 
-function kdSafeBox(view: ScrapKdView): { top: number; matY: number; maxW: number } {
-  const top = view.h * (view.portrait ? 0.155 : view.compact ? 0.16 : 0.11);
+function kdSafeBox(view: ScrapKdView): { matY: number } {
   const matY = view.compact ? view.h * 0.9 : view.portrait ? view.h * 0.94 : view.h * 0.93;
-  return { top, matY, maxW: Math.max(80, view.w - 16) };
+  return { matY };
 }
 
 function fitKdSprite(
@@ -420,37 +419,16 @@ function fitKdSprite(
   stage: ScrapKdStage,
   view: ScrapKdView,
   standX: number,
+  standH: number,
   sprite: ScrapKdSprite,
 ): { dx: number; drawW: number; drawH: number; matY: number } {
   const box = kdSafeBox(view);
   const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-  const maxH = Math.max(48, box.matY - box.top);
-  let drawH: number;
-  const wideCap = view.w * (view.portrait ? 0.92 : view.compact ? 0.4 : 0.44);
-  if (stage === "flat" || sprite === "scrap_kd_flat") {
-    const drawW = Math.min(box.maxW * 0.98, wideCap);
-    drawH = drawW / aspect;
-    const cap = maxH * (view.portrait ? 0.22 : 0.42);
-    if (drawH > cap) drawH = cap;
-  } else if (stage === "fall" && aspect > 1.8) {
-    const drawW = Math.min(box.maxW * 0.9, view.w * (view.portrait ? 0.56 : view.compact ? 0.5 : 0.46));
-    drawH = drawW / aspect;
-    const cap = maxH * (view.portrait ? 0.28 : view.compact ? 0.56 : 0.52);
-    if (drawH > cap) drawH = cap;
-  } else if (stage === "fall") {
-    drawH = Math.min(maxH * 0.9, view.h * (view.portrait ? 0.3 : view.compact ? 0.58 : 0.68));
-    if (view.portrait && drawH * aspect > view.w * 0.52) drawH = (view.w * 0.52) / aspect;
-  } else if (sprite === "scrap_kd_pushup" || sprite === "scrap_kd_knee") {
-    drawH = Math.min(maxH * 0.72, view.h * (view.portrait ? 0.34 : view.compact ? 0.46 : 0.5));
-    const pushCap = view.w * (view.portrait ? 0.56 : view.compact ? 0.46 : 0.42);
-    if (drawH * aspect > pushCap) drawH = pushCap / aspect;
-  } else {
-    drawH = Math.min(maxH * 0.92, view.h * (view.portrait ? 0.4 : view.compact ? 0.52 : 0.70));
-    const riseCap = view.w * (view.portrait ? 0.46 : 0.34);
-    if (drawH * aspect > riseCap) drawH = riseCap / aspect;
-  }
-  if (drawH * aspect > box.maxW) drawH = box.maxW / aspect;
-  if (drawH > maxH) drawH = maxH;
+  // Knockdown frames share the guard canvas scale. Keep that unit so get-up
+  // frames stay the same size as the standing fighter.
+  const guard = getArt(scrapSrc("scrap_guard"));
+  const unit = standH / Math.max(1, guard?.naturalHeight ?? 719);
+  const drawH = img.naturalHeight * unit;
   const drawW = drawH * aspect;
   const downPose =
     stage === "flat" ||
@@ -472,9 +450,15 @@ function fitKdSprite(
           ? 0.4
           : 0.28)
     : standX;
-  const leftPad = view.compact ? 120 : 8;
-  const dx = clamp(preferX, drawW * 0.5 + leftPad, view.w - drawW * 0.5 - 8);
+  const dx = clampKdX(preferX, drawW, view);
   return { dx, drawW, drawH, matY: box.matY };
+}
+
+function clampKdX(x: number, drawW: number, view: ScrapKdView): number {
+  const leftPad = view.compact ? 120 : 8;
+  const minX = drawW * 0.5 + leftPad;
+  const maxX = view.w - drawW * 0.5 - 8;
+  return minX > maxX ? view.w * 0.5 : clamp(x, minX, maxX);
 }
 
 function kdPoseForStage(
@@ -483,11 +467,12 @@ function kdPoseForStage(
   t: number,
   view: ScrapKdView,
   standX: number,
+  standH: number,
 ): KdFit | null {
   const sprite = kdSpriteFor(stage, poseT, view.count);
   const img = getArt(scrapSrc(sprite));
   if (!img) return null;
-  const fit = fitKdSprite(img, stage, view, standX, sprite);
+  const fit = fitKdSprite(img, stage, view, standX, standH, sprite);
   let dx = fit.dx;
   let dy = fit.matY + fit.drawH * (1 - spriteFootV(img));
   let rot = 0;
@@ -497,7 +482,7 @@ function kdPoseForStage(
   if (stage === "fall") {
     const u = clamp(poseT / KD_FALL, 0, 1);
     dx -= u * (view.portrait ? 10 : 18);
-    dx = clamp(dx, fit.drawW * 0.5 + (view.compact ? 120 : 8), view.w - fit.drawW * 0.5 - 8);
+    dx = clampKdX(dx, fit.drawW, view);
     const falling = kdSpriteFor(stage, poseT, view.count);
     if (falling !== "scrap_kd_fall_1" && falling !== "scrap_kd_flat") {
       const drop = easeOutCubic(clamp(u / 0.78, 0, 1));
@@ -509,7 +494,7 @@ function kdPoseForStage(
   } else if (stage === "rising") {
     const rise = getUpRise(poseT);
     dx = lerp(view.w * (view.portrait ? 0.34 : view.compact ? 0.4 : 0.32), standX, rise);
-    dx = clamp(dx, fit.drawW * 0.5 + (view.compact ? 120 : 8), view.w - fit.drawW * 0.5 - 8);
+    dx = clampKdX(dx, fit.drawW, view);
   }
 
   return { dx, dy, drawW: fit.drawW, drawH: fit.drawH, matY: fit.matY, rot, sx, sy };
@@ -544,7 +529,7 @@ function drawScrapKnockdown(
 ): void {
   const sprite = kdSpriteFor(stage, poseT, view.count);
   const img = getArt(scrapSrc(sprite));
-  const fit = kdPoseForStage(stage, poseT, t, view, standX);
+  const fit = kdPoseForStage(stage, poseT, t, view, standX, standH);
   if (!img || !fit) return;
 
   const laid = stage === "flat" || stage === "pushup" || sprite === "scrap_kd_flat";
@@ -578,7 +563,7 @@ function drawScrapKnockdown(
     const prevT = poseT;
     const prevSprite = kdSpriteFor(prevStage, prevT, view.count);
     const prevImg = getArt(scrapSrc(prevSprite));
-    const prevFit = kdPoseForStage(prevStage, prevT, t, view, standX);
+    const prevFit = kdPoseForStage(prevStage, prevT, t, view, standX, standH);
     if (prevImg && prevFit) drawKdImage(ctx, prevImg, prevFit, prevAlpha);
   }
 
