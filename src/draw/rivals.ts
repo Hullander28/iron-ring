@@ -184,27 +184,35 @@ function drawRivalKnockdown(
   // Knockdown art is authored at the same pixel scale as the guard frame.
   // Draw it with that standing unit so a kneel or rise does not shrink the fighter.
   const guard = getArt(rivalGuardSrc(rivalId));
-  const unit = standH / Math.max(1, guard?.naturalHeight ?? img.naturalHeight);
-  const drawW = img.naturalWidth * unit;
-  const drawH = img.naturalHeight * unit;
+  let unit = standH / Math.max(1, guard?.naturalHeight ?? img.naturalHeight);
+  let drawW = img.naturalWidth * unit;
+  let drawH = img.naturalHeight * unit;
+  // Wide fallen frames can exceed a phone canvas at standing scale. Fit those
+  // frames to the mat so the whole body stays visible.
+  const maxW = Math.max(48, view.w - 16);
+  if (drawW > maxW) {
+    const fit = maxW / drawW;
+    unit *= fit;
+    drawW *= fit;
+    drawH *= fit;
+  }
 
-  // Keep the standing pixel scale. Shift sideways if needed; a wide knockdown
-  // frame may clip a few pixels rather than shrinking the fighter.
-  const minLeft = Math.max(8, view.scrapX + view.scrapH * 0.42 + 8);
-  const maxRight = view.w - (view.compact ? 148 : 8);
+  const canvasLeft = 8;
+  // Phone landscape puts Super and the punch buttons on the right. Keep a
+  // fallen rival left of those controls so the whole body stays on the mat.
+  const maxRight = view.w - (view.compact ? 188 : 8);
+  const minLeft = Math.max(canvasLeft, view.scrapX + view.scrapH * 0.42 + 8);
   const preferX = wide
-    ? view.w * (view.portrait ? 0.62 : view.compact ? 0.66 : 0.68)
+    ? view.w * (view.portrait ? 0.58 : view.compact ? 0.66 : 0.68)
     : standX;
   const placeX = (x: number) => {
     const half = drawW * 0.5;
-    const lo = minLeft + half;
     const hi = maxRight - half;
+    const besideScrap = minLeft + half;
+    if (besideScrap <= hi) return clamp(x, besideScrap, hi);
+    const lo = canvasLeft + half;
     if (lo <= hi) return clamp(x, lo, hi);
-    // Wider than the gap beside Scrap. Keep the head on the mat and fit as
-    // much of the body on canvas as the view allows. Scrap is drawn on top.
-    const canvasLeft = 8;
-    const left = drawW > maxRight - canvasLeft ? canvasLeft : Math.max(canvasLeft, maxRight - drawW);
-    return left + half;
+    return (canvasLeft + maxRight) * 0.5;
   };
   let dx = placeX(preferX);
   if (stage === "fall") {

@@ -56,19 +56,24 @@ export function renderFight(
       ? clamp(1 - Math.max(0, s.scrapPoseT - GETUP_RISE * 0.72) / (GETUP_RISE * 0.28), 0, 1)
       : 1;
   if (downBlend > 0) {
-    const aside = w * (view.portrait ? 0.08 : view.compact ? 0.08 : 0.06);
+    const aside = w * (view.portrait ? 0.16 : view.compact ? 0.08 : 0.06);
     const shifted = Math.min(w - rivalHalf - 8, rivalX + aside);
     rivalX = lerp(rivalX, shifted, downBlend);
   }
   const rivalFeetHome = Math.min(h - 4, Math.max(hudSafe + rivalH + 4, sized.rivalFeet));
   const rivalFeet =
     view.portrait && downBlend > 0
-      ? lerp(rivalFeetHome, Math.max(hudSafe + rivalH + 12, Math.min(rivalFeetHome - 8, h * 0.74)), downBlend)
+      ? lerp(rivalFeetHome, Math.max(hudSafe + rivalH + 12, Math.min(rivalFeetHome - 8, h * 0.62)), downBlend)
       : rivalFeetHome;
   const rivalDown =
     !scrapDown && (s.rivalPose === "knockdown" || (s.rivalPose === "dazed" && s.rivalPoseT < GETUP_RISE));
-  const scrapX = rivalDown ? w * (view.portrait ? 0.22 : view.compact ? 0.2 : 0.16) : sized.scrapX;
-  const scrapFeet = Math.min(h - 4, sized.scrapFeet);
+  const scrapX = rivalDown ? w * (view.portrait ? 0.18 : view.compact ? 0.2 : 0.16) : sized.scrapX;
+  const scrapFeetHome = Math.min(h - 4, sized.scrapFeet);
+  // Portrait knockdowns are wide. Step Scrap back so his boots stay off the fallen rival.
+  const scrapFeet =
+    rivalDown && view.portrait
+      ? Math.max(hudSafe + scrapH + 8, Math.min(scrapFeetHome, h * 0.72))
+      : scrapFeetHome;
   const layout: FightLayout = {
     w,
     h,

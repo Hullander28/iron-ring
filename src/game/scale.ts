@@ -27,14 +27,14 @@ export function fighterLayout(
   const rivalFeet = h * (view.portrait ? 0.935 : view.compact ? 0.89 : 0.94);
   const headGap = view.portrait ? 8 : 2;
   const avail = Math.max(72, Math.min(scrapFeet, rivalFeet) - hudSafe - headGap);
-  const fill = view.portrait ? 0.76 : view.compact ? 0.96 : 1;
+  const fill = view.portrait ? 0.74 : view.compact ? 0.96 : 1;
   let rivalH = avail * fill * FIGHTER_SCALE;
   if (rivalH > avail) rivalH = avail;
   const scrapH = rivalH / RIVAL_TO_SCRAP_SCALE;
   return {
     scrapH,
     rivalH,
-    scrapX: w * (view.portrait ? 0.24 : view.compact ? 0.28 : 0.24),
+    scrapX: w * (view.portrait ? 0.28 : view.compact ? 0.28 : 0.24),
     scrapFeet,
     rivalFeet,
   };

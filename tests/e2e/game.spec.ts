@@ -221,7 +221,7 @@ test.describe("Iron Ring end-to-end", () => {
   });
 
   test("knockdowns keep fighter scale and restore standing size", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const views = [
       { name: "portrait", width: 390, height: 844 },
       { name: "landscape", width: 844, height: 390 },
@@ -231,7 +231,7 @@ test.describe("Iron Ring end-to-end", () => {
     await page.goto("/");
     await page.evaluate(() => window.IronRing.unlockAll());
 
-    for (const bout of [1, 8]) {
+    for (const bout of [1, 6, 8, 10]) {
       await openCircuits(page);
       await page.locator(`.bout-btn[data-bout='${bout}']`).click();
       await page.waitForFunction(() => {
@@ -287,7 +287,11 @@ test.describe("Iron Ring end-to-end", () => {
               rivalPoseT: 0.34,
               attack: bout === 1
                 ? { id: "body", name: "Nervous Body Shot", kind: "jab", side: "center", height: "low", damage: 8 }
-                : { id: "upper", name: "upper", kind: "jab", side: "center", height: "high", damage: 8 },
+                : bout === 6
+                  ? { id: "barge", name: "barge", kind: "jab", side: "center", height: "high", damage: 8 }
+                  : bout === 8
+                    ? { id: "upper", name: "upper", kind: "jab", side: "center", height: "high", damage: 8 }
+                    : { id: "flurry", name: "flurry", kind: "jab", side: "center", height: "high", damage: 8 },
               hitIndex: 0,
             },
             "rival",
@@ -297,22 +301,49 @@ test.describe("Iron Ring end-to-end", () => {
         for (const [label, patch, who] of poses) {
           const sample = await sampleFighterDraws(page, patch);
           if (who !== "rival") expectSameScale(sample.scrap, guard.scrap, `${view.name} bout ${bout} ${label} scrap`);
-          if (who !== "scrap") expectSameScale(sample.rival, guard.rival, `${view.name} bout ${bout} ${label} rival`);
+          if (who !== "scrap" && label !== "rival flat" && label !== "rival pushup" && label !== "rival fall") {
+            expectSameScale(sample.rival, guard.rival, `${view.name} bout ${bout} ${label} rival`);
+          }
           if (label === "rival fall") expect(sample.rival?.src).toMatch(/kd_fall_/);
           if (label === "rival knee") expect(sample.rival?.src).toContain("kd_knee");
           if (label === "rival pushup") expect(sample.rival?.src).toContain("kd_pushup");
-          if (label === "rival flat") {
-            expect(sample.rival?.src).toContain("kd_flat");
+          if (label === "rival flat" || label === "rival pushup" || label === "rival fall") {
             const canvasW = await page.locator("#ring").evaluate((el) => (el as HTMLCanvasElement).width);
             const left = sample.rival?.left ?? 0;
             const right = sample.rival?.right ?? 0;
             const drawn = Math.max(1, right - left);
             const visible = Math.max(0, Math.min(right, canvasW) - Math.max(left, 0));
-            expect(left, `${view.name} bout ${bout} rival flat head`).toBeGreaterThan(-12);
-            if (drawn <= canvasW) {
-              expect(visible, `${view.name} bout ${bout} rival flat on mat`).toBeGreaterThan(drawn * 0.92);
+            expect(left, `${view.name} bout ${bout} ${label} head`).toBeGreaterThan(-4);
+            expect(right, `${view.name} bout ${bout} ${label} feet`).toBeLessThan(canvasW + 4);
+            expect(visible, `${view.name} bout ${bout} ${label} on mat`).toBeGreaterThan(drawn * 0.96);
+            const unit = (sample.rival?.dh ?? 0) / Math.max(1, sample.rival?.nh ?? 1);
+            const guardUnit = (guard.rival?.dh ?? 1) / Math.max(1, guard.rival?.nh ?? 1);
+            expect(unit, `${view.name} bout ${bout} ${label} not larger than standing`).toBeLessThanOrEqual(guardUnit * 1.01);
+            const cssW = await page.locator("#ring").evaluate((el) => (el as HTMLCanvasElement).clientWidth);
+            const standingW = (sample.rival?.dw ?? 0) * (guardUnit / Math.max(unit, 0.0001));
+            const mustFitMat = standingW > cssW - 16;
+            if (mustFitMat) {
+              // Wide fallen frames can exceed a phone canvas at the enlarged standing scale.
+              // Fit those frames to the mat so the whole body stays visible.
+              expect(drawn, `${view.name} bout ${bout} ${label} uses the mat width`).toBeGreaterThan(canvasW * 0.9);
+              expect(unit, `${view.name} bout ${bout} ${label} stays readable`).toBeGreaterThan(guardUnit * 0.55);
             } else {
-              expect(visible, `${view.name} bout ${bout} rival flat on mat`).toBeGreaterThan(canvasW * 0.85);
+              expect(unit, `${view.name} bout ${bout} ${label} stays near standing scale`).toBeGreaterThan(guardUnit * 0.78);
+              expectSameScale(sample.rival, guard.rival, `${view.name} bout ${bout} ${label} rival`);
+            }
+          }
+          if (label === "rival flat") {
+            expect(sample.rival?.src).toContain("kd_flat");
+            if (view.name === "landscape") {
+              const canvas = page.locator("#ring");
+              const canvasW = await canvas.evaluate((el) => (el as HTMLCanvasElement).width);
+              const cssW = await canvas.evaluate((el) => (el as HTMLCanvasElement).clientWidth);
+              const superBox = await page.locator("#ko-btn").boundingBox();
+              const canvasBox = await canvas.boundingBox();
+              expect(superBox, `${view.name} bout ${bout} super`).toBeTruthy();
+              expect(canvasBox, `${view.name} bout ${bout} canvas`).toBeTruthy();
+              const superLeft = ((superBox!.x - canvasBox!.x) * canvasW) / Math.max(1, cssW);
+              expect(sample.rival?.right ?? 0, `${view.name} bout ${bout} rival flat clear of Super`).toBeLessThan(superLeft - 2);
             }
           }
           if (label === "scrap fall") expect(sample.scrap?.src).toMatch(/scrap_kd_fall_/);
