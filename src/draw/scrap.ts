@@ -434,10 +434,10 @@ function fitKdSprite(
     ? view.w *
       (view.portrait
         ? sprite === "scrap_kd_flat" || stage === "flat"
-          ? 0.5
+          ? 0.34
           : stage === "fall"
-            ? 0.28
-            : 0.32
+            ? 0.24
+            : 0.28
         : view.compact
           ? 0.4
           : 0.28)
