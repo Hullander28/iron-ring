@@ -23,7 +23,7 @@ describe("rival punch clips", () => {
       const urls = rivalBoutArtUrls(rival.id);
       expect(urls[0]).toContain(`/rivals/${rival.id}/guard.png`);
       expect(urls.length).toBe(1 + boutClips.length * 4 + RIVAL_KD_FRAMES.length);
-      expect(urls.some((url) => url.endsWith(`/${rival.id}/kd_flat.png`))).toBe(true);
+      expect(urls.some((url) => url.split("?")[0]!.endsWith(`/${rival.id}/kd_flat.png`))).toBe(true);
       for (const clip of boutClips) {
         for (const frame of [1, 2] as const) {
           const tell = RIVAL_TELLS[`${rival.id}/${clip}/${frame}`];

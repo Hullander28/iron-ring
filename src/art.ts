@@ -9,7 +9,8 @@ export type ScrapStandSprite =
   | "scrap_block"
   | "scrap_block_low"
   | "scrap_hit"
-  | "scrap_dazed";
+  | "scrap_dazed"
+  | "scrap_victory";
 
 export type ScrapPunchSprite =
   | "scrap_jab_l_1"
@@ -61,6 +62,7 @@ export const SCRAP_STAND_SPRITES: ScrapStandSprite[] = [
   "scrap_block_low",
   "scrap_hit",
   "scrap_dazed",
+  "scrap_victory",
 ];
 
 export const SCRAP_PUNCH_SPRITES: ScrapPunchSprite[] = [
@@ -122,18 +124,18 @@ export function fighterSrc(id: string): string {
 }
 
 export function rivalGuardSrc(id: string): string {
-  return `./art/gameplay/rivals/${id}/guard.png`;
+  return `./art/gameplay/rivals/${id}/guard.png?v=round1`;
 }
 
 export function rivalFrameSrc(id: string, clip: string, frame: 1 | 2 | 3 | 4): string {
-  return `./art/gameplay/rivals/${id}/${clip}_${frame}.png`;
+  return `./art/gameplay/rivals/${id}/${clip}_${frame}.png?v=round1`;
 }
 
 export const RIVAL_KD_FRAMES = ["kd_fall_1", "kd_fall_2", "kd_fall_3", "kd_flat", "kd_pushup", "kd_knee", "kd_rising"] as const;
 export type RivalKdFrame = (typeof RIVAL_KD_FRAMES)[number];
 
 export function rivalKdSrc(id: string, frame: RivalKdFrame): string {
-  return `./art/gameplay/rivals/${id}/${frame}.png`;
+  return `./art/gameplay/rivals/${id}/${frame}.png?v=round1`;
 }
 
 export function rivalBoutArtUrls(id: string): string[] {
@@ -150,7 +152,7 @@ export function portraitSrc(id: string): string {
 }
 
 export function scrapSrc(pose: ScrapSprite): string {
-  return `./art/gameplay/scrap/${pose}.png`;
+  return `./art/gameplay/scrap/${pose}.png?v=round1`;
 }
 
 export function getArt(src: string): HTMLImageElement | null {
@@ -211,7 +213,18 @@ export async function preloadUrls(urls: string[]): Promise<void> {
   await Promise.all(urls.map((src) => loadArt(src)));
 }
 
+export function evictOtherRivals(keepRivalId: string): void {
+  const keepPrefix = `./art/gameplay/rivals/${keepRivalId}/`;
+  for (const key of Array.from(cache.keys())) {
+    if (key.startsWith("./art/gameplay/rivals/") && !key.startsWith(keepPrefix)) {
+      cache.delete(key);
+      pending.delete(key);
+    }
+  }
+}
+
 export function preloadBout(circuit: 1 | 2 | 3 | 4, rivalId: string): Promise<void> {
+  evictOtherRivals(rivalId);
   return preloadUrls(boutArtUrls(circuit, rivalId));
 }
 

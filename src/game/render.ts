@@ -195,11 +195,11 @@ export function renderFight(
     ctx.fillRect(0, 0, w, h);
   }
   if (supering) {
-    ctx.fillStyle = `rgba(255, 170, 40, ${0.16 + Math.sin(t * 30) * 0.06})`;
+    ctx.fillStyle = `rgba(255, 170, 40, ${(0.16 + Math.sin(t * 30) * 0.06) * 0.45})`;
     ctx.fillRect(0, 0, w, h);
   }
   if (s.flash > 0) {
-    ctx.fillStyle = `rgba(255,255,255,${s.flash})`;
+    ctx.fillStyle = `rgba(255,255,255,${s.flash * 0.35})`;
     ctx.fillRect(0, 0, w, h);
   }
   ctx.restore();

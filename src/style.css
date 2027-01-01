@@ -905,3 +905,100 @@ img { max-width: 100%; }
     transition: none;
   }
 }
+
+
+/* Mobile polish: Super meter lives on the Super button in phone landscape. */
+.super-fill, .super-pct { display: none; }
+.super-word { position: relative; z-index: 1; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .hud {
+    left: calc(6px + var(--safe-l));
+    right: calc(6px + var(--safe-r));
+    top: calc(4px + var(--safe-t));
+  }
+  .pause-btn { width: 44px; height: 44px; }
+  .pad-dock {
+    padding: 6px calc(10px + var(--safe-r)) calc(6px + var(--safe-b)) calc(10px + var(--safe-l));
+  }
+  .dpad { width: 144px; height: 144px; }
+  .dpad-arm.up, .dpad-hub, .dpad-arm.down { left: 48px; width: 48px; }
+  .dpad-arm.up, .dpad-arm.down { height: 48px; }
+  .dpad-arm.left, .dpad-arm.right { top: 48px; width: 48px; height: 48px; }
+  .dpad-hub { top: 48px; height: 48px; }
+  .punch { width: 64px; height: 64px; }
+  .punch b { font-size: 26px; }
+  .arcade { gap: 8px; }
+  .arcade .super {
+    position: relative;
+    overflow: hidden;
+    min-width: 168px;
+    min-height: 48px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 22px;
+    color: #ffe7b0;
+    border-radius: 16px;
+  }
+  .arcade .super .super-fill {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: linear-gradient(90deg, #ff5a12, #ffb347 55%, #ffe14a);
+    opacity: 0.85;
+    z-index: 0;
+  }
+  .arcade .super .super-pct {
+    display: block;
+    position: relative;
+    z-index: 1;
+    font-family: var(--font-display);
+    font-size: 16px;
+    color: #fff4c0;
+    letter-spacing: 0.5px;
+  }
+  .arcade .super.ready { color: #1a1210; }
+  .arcade .super.ready .super-pct { color: #1a1210; }
+  .ko-wrap { display: none; }
+
+  .result .screen-body {
+    display: grid;
+    align-content: stretch;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px 12px;
+  }
+  .result-card {
+    height: 100%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas:
+      "copy sprite"
+      "actions sprite";
+    align-items: center;
+    column-gap: 12px;
+  }
+  .result-card > div:first-child { grid-area: copy; align-self: end; }
+  .result-card img {
+    grid-area: sprite;
+    height: min(78vh, 300px);
+    max-height: 100%;
+    width: auto;
+    justify-self: center;
+  }
+  .result-actions {
+    grid-area: actions;
+    align-self: start;
+    width: 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+  .result-actions .btn { min-height: 44px; }
+  .result .brand { font-size: clamp(36px, 8vh, 56px); }
+}

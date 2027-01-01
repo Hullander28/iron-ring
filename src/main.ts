@@ -348,7 +348,7 @@ function fightHtml(): string {
         <div class="dpad-arm down"><b>▼</b><small>BODY</small></div>
       </div>
       <div class="arcade">
-        <button class="super" id="ko-btn" type="button">SUPER</button>
+        <button class="super" id="ko-btn" type="button"><i class="super-fill" id="ko-fill-btn"></i><span class="super-word">SUPER</span><small class="super-pct" id="ko-pct"></small></button>
         <div class="punches">
           <button class="punch" type="button" data-punch="L"><b>L</b><small class="zone">HEAD</small></button>
           <button class="punch" type="button" data-punch="R"><b>R</b><small class="zone">HEAD</small></button>
@@ -764,7 +764,12 @@ function paintHud(): void {
   if (ko) ko.style.width = `${fight.ko}%`;
   meter?.classList.toggle("max", fight.ko >= 100);
   btn?.classList.toggle("ready", fight.ko >= 100);
-  if (btn) btn.textContent = fight.ko >= 100 ? "SUPER!" : "SUPER";
+  const word = btn?.querySelector(".super-word");
+  if (word) word.textContent = fight.ko >= 100 ? "SUPER!" : "SUPER";
+  const btnFill = document.querySelector<HTMLElement>("#ko-fill-btn");
+  if (btnFill) btnFill.style.width = `${fight.ko}%`;
+  const pct = document.querySelector("#ko-pct");
+  if (pct) pct.textContent = fight.ko >= 100 ? "READY" : `${Math.round(fight.ko)}%`;
   const koState = document.querySelector("#ko-state");
   if (koState) {
     koState.textContent = fight.ko >= 100 ? "SUPER READY!" : fight.combo >= 2 ? `${fight.combo}x COMBO` : "LAND HITS TO FILL";
